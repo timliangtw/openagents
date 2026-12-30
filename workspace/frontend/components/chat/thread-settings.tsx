@@ -28,6 +28,7 @@ import { WithTooltip } from '@/components/ui/with-tooltip';
 import { destructiveIconClass } from '@/lib/destructive-icon';
 import { ThreadIconButton } from './thread-icon-picker';
 import { ThreadAgentRuntime } from './thread-agent-runtime';
+import { ThreadWorkingDirectory } from './thread-working-directory';
 
 
 function ParticipantList({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -217,6 +218,12 @@ export function ThreadSettings({ session }: { session: WorkspaceSession }) {
                 <AlertAction><Button variant="outline" size="xs" onClick={() => setAttempt(value => value + 1)}>{t('common.retry')}</Button></AlertAction>
               </Alert>
                 : !participants ? <Spinner /> : <>
+                  {participants.can_set_working_directory && <>
+                    <FieldSeparator />
+                    <ThreadWorkingDirectory key={participants.working_directory || ''}
+                      channel={session.sessionId} directory={participants.working_directory || ''}
+                      onSaved={working_directory => setParticipants(previous => previous && ({ ...previous, working_directory }))} />
+                  </>}
                   <FieldSeparator />
                   <ParticipantList title={t('threadSettings.people')} action={access?.can_add_people ? addButton('human') : null}>
                     {participants.humans.map(human => <Item key={human.email} size="xs" className="px-0">

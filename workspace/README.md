@@ -53,6 +53,7 @@ Events flow through a mod pipeline: `mod/auth` → `mod/workspace` → `mod/pers
 | `DATABASE_URL` | `postgresql://postgres:dev@localhost:5432/openagents_workspace` | PostgreSQL connection |
 | `AUTH_MODE` | `workspace_token` | Auth method: `workspace_token` or `firebase` |
 | `IDENTITY_MODE` | `standalone` | Agent identity: `standalone` or `shared` |
+| `CHANNEL_WORKING_DIRECTORY_ENABLED` | `false` | Let operators using a workspace token set a channel working directory. Set `OPENAGENTS_CHANNEL_RUNTIME_SETTINGS=1` on the Codex and Claude Code connectors that should use it. |
 | `CORS_ORIGINS` | `*` | Allowed CORS origins (comma-separated) |
 | `AGENT_TIMEOUT_SECONDS` | `60` | Seconds before agent is considered offline |
 | `LIVE_STREAM_ENABLED` | `true` (needs `REDIS_URL`) | Web and desktop clients get messages and panel updates over one live connection (`GET /v1/events/live`) instead of timed polling. On whenever Redis is configured; set `false` to turn it off. Clients fall back to polling when it is off or a connection drops. |

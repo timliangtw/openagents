@@ -14,6 +14,7 @@
 """
 
 import logging
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, Header, Query
@@ -22,6 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.config import config
 from app.models import Channel, ChannelHumanMember, EventRecord
 from app.response import ResponseCode, json_response, success_response
 from app.routers.network import _emit_event_blocking
@@ -31,6 +33,7 @@ from app.routers.sharing import (
     _actor_source,
     _display_names,
     _get_channel,
+    _has_workspace_token,
     _is_workspace_member,
     _load,
     _norm,
@@ -57,6 +60,7 @@ class ThreadAccessPatch(BaseModel):
     participants_can_invite: Optional[bool] = None
     members_can_add_agents: Optional[bool] = None
     owner_email: Optional[str] = None
+    working_directory: Optional[str] = Field(default=None, max_length=4096)
 
 
 def channel_access_summary(db: Session, ch: Channel) -> dict:
@@ -110,6 +114,19 @@ def update_thread_access(
     ):
         require_shareable_channel(db, ch)
     changed = {}
+
+    if "working_directory" in body.model_fields_set:
+        if not config.CHANNEL_WORKING_DIRECTORY_ENABLED or not _has_workspace_token(ctx, x_workspace_token):
+            return json_response(ResponseCode.FORBIDDEN, "Changing the working directory requires the workspace token")
+        require_shareable_channel(db, ch)
+        directory = (body.working_directory or "").strip()
+        if directory and (
+            any(ord(char) < 32 or ord(char) == 127 for char in directory)
+            or not (PurePosixPath(directory).is_absolute() or PureWindowsPath(directory).is_absolute())
+        ):
+            return json_response(ResponseCode.BAD_REQUEST, "Enter an absolute directory path on the agent's device")
+        ch.working_directory = directory or None
+        changed["working_directory"] = ch.working_directory
 
     if 'icon' in body.model_fields_set:
         if not ctx.viewer.is_human or not owner:

@@ -890,7 +890,7 @@ class CodexAdapter extends BaseAdapter {
   // Message handler
   // ------------------------------------------------------------------
 
-  async _handleMessage(msg) {
+  async _handleMessage(msg, runtime = {}) {
     const content = (msg.content || '').trim();
     const attachments = msg.attachments || [];
     // A file sent with no text is still a message. The web UI fills content
@@ -907,8 +907,6 @@ class CodexAdapter extends BaseAdapter {
     if (this._useCliMode) {
       // Another agent's message, not a workflow step handed on to this one.
       const fromAgent = msg.senderType === 'agent' && !this._isWorkflowHandoff(msg);
-      const runtime = await this._threadAgentRuntime(msgChannel);
-      if (!runtime) return;
       await this._handleViaSubprocess(content, msgChannel, attachments, { fromAgent, msg, runtime });
     } else if (this._directMode) {
       await this._handleViaDirectApi(content, msgChannel, attachments);
@@ -982,7 +980,15 @@ class CodexAdapter extends BaseAdapter {
       };
     };
 
-    this._adoptImportedThread(msgChannel);
+    const directoryChanged = !guest && this._sessionDirectoryChanged(msgChannel, this._channelThreads[msgChannel]);
+    if (directoryChanged) {
+      delete this._channelThreads[msgChannel];
+      if (this._threadHeld) delete this._threadHeld[msgChannel];
+      this._saveSessions();
+      this._log(`Working directory changed for ${msgChannel}; starting a new CLI session`);
+    } else if (!runtime.workingDirectory) {
+      this._adoptImportedThread(msgChannel);
+    }
 
     // Run up to 2 attempts: first with resume, then fresh if stale
     let relocated = false;
@@ -1314,6 +1320,7 @@ class CodexAdapter extends BaseAdapter {
         if (eventType === 'thread.started') {
           if (event.thread_id && this._effectiveMode(msgChannel) !== 'guest') {
             this._channelThreads[msgChannel] = event.thread_id;
+            this._rememberSessionDirectory(msgChannel, event.thread_id);
             this._saveSessions();
             this._log(`Thread started: ${event.thread_id}`);
           }

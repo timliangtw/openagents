@@ -270,7 +270,7 @@ export function ChatInput({ conversationId, onSend, disabled, className, agents 
     // [^\s@] (not \w) so typing a display name like "@小明" keeps the
     // picker open while filtering; the inserted mention is still ASCII.
     const atMatch = textBefore.match(/@([^\s@]*)$/);
-    if (atMatch && (agents.length > 1 || knowledge.length > 0 || mentions.team.length > 0)) {
+    if (atMatch && canMention) {
       setMentionFilter(atMatch[1]);
       setMentionIndex(-1);
       setShowMentions(true);
@@ -279,7 +279,7 @@ export function ChatInput({ conversationId, onSend, disabled, className, agents 
     }
   };
 
-  const canMention = agents.length > 1 || knowledge.length > 0 || mentions.team.length > 0;
+  const canMention = agents.length > 0 || knowledge.length > 0 || mentions.team.length > 0;
 
   return (
     <div className={cn('relative', className)} data-tour="composer" {...files.dragHandlers}>

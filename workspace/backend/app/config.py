@@ -77,6 +77,9 @@ class Config:
 
     # Identity mode: "standalone" (own agent table) or "shared" (external agent_ids)
     IDENTITY_MODE: str = os.environ.get("IDENTITY_MODE", "standalone")
+    CHANNEL_WORKING_DIRECTORY_ENABLED: bool = os.environ.get(
+        "CHANNEL_WORKING_DIRECTORY_ENABLED", ""
+    ).lower() in ("1", "true", "yes")
 
     # Agent offline timeout in seconds
     AGENT_TIMEOUT_SECONDS: int = int(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))

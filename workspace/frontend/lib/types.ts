@@ -1660,6 +1660,7 @@ export interface PrivateThreadMeta {
 /** PATCH /v1/channels/{name} — the owner-facing access fields. */
 export interface ChannelAccessUpdate {
   icon?: string | null;
+  workingDirectory?: string | null;
   visibility?: 'private' | 'public';
   participantsCanInvite?: boolean;
   membersCanAddAgents?: boolean;
@@ -1684,6 +1685,8 @@ export interface WorkspaceSession {
 
 export interface ChannelParticipants {
   collaboration_supported?: boolean;
+  can_set_working_directory?: boolean;
+  working_directory?: string | null;
   collaboration?: Record<string, { instructions: string; review_after: string | null }>;
   thread_access_requests_supported?: boolean;
   can_manage?: boolean;

@@ -568,6 +568,7 @@ class ClaudeAdapter extends BaseAdapter {
   _rememberSession(pp, sessionId) {
     if (!sessionId || pp.spawnMode === 'guest' || this._effectiveMode(pp.msgChannel) === 'guest') return;
     this._channelSessions[pp.msgChannel] = sessionId;
+    this._rememberSessionDirectory(pp.msgChannel, sessionId);
     this._saveSessions();
   }
 
@@ -1678,14 +1679,14 @@ class ClaudeAdapter extends BaseAdapter {
     });
   }
 
-  async _prepareSession(msgChannel, content) {
+  async _prepareSession(msgChannel, content, { allowResumeFrom = true } = {}) {
     // Auto-title + resume-from on first encounter
     if (!this._titledSessions.has(msgChannel)) {
       this._titledSessions.add(msgChannel);
       try {
         const info = await this.client.getSession(this.workspaceId, msgChannel, this.token);
         const resumeFrom = info.resumeFrom;
-        if (resumeFrom && !this._channelSessions[msgChannel]) {
+        if (allowResumeFrom && resumeFrom && !this._channelSessions[msgChannel]) {
           const sourceSession = this._channelSessions[resumeFrom];
           if (sourceSession) {
             this._channelSessions[msgChannel] = sourceSession;
@@ -1704,7 +1705,7 @@ class ClaudeAdapter extends BaseAdapter {
     }
   }
 
-  async _handleMessage(msg) {
+  async _handleMessage(msg, override = {}) {
     let content = (msg.content || '').trim();
     const attachments = msg.attachments || [];
 
@@ -1720,16 +1721,25 @@ class ClaudeAdapter extends BaseAdapter {
     const sender = msg.senderName || msg.senderType || 'user';
     this._log(`Processing message from ${sender} in ${msgChannel}: ${content.slice(0, 80)}...`);
 
-    const override = await this._threadAgentRuntime(msgChannel);
-    if (!override) return;
     const runtime = {
       model: override.model || this.workspaceModel || null,
       effort: override.effort || this.workspaceEffort || null,
     };
+    const running = this._persistentProcs[msgChannel];
+    const processDirectoryChanged = process.env.OPENAGENTS_CHANNEL_RUNTIME_SETTINGS === '1'
+      && running?.alive && running.workingDirectory !== this.workingDir;
+    const directoryChanged = this._effectiveMode(msgChannel) !== 'guest'
+      && (processDirectoryChanged || this._sessionDirectoryChanged(msgChannel, this._channelSessions[msgChannel]));
+    if (directoryChanged) {
+      await this._killPersistentProc(msgChannel);
+      this._channelSessions[msgChannel] = null;
+      this._saveSessions();
+      this._log(`Working directory changed for ${msgChannel}; starting a new CLI session`);
+    }
     const [glossary, initialBrowserEnabled] = await Promise.all([
       this._fetchGlossary(msgChannel),
       this._persistentProcs[msgChannel]?.alive ? undefined : this.getBrowserEnabled(),
-      this._prepareSession(msgChannel, content),
+      this._prepareSession(msgChannel, content, { allowResumeFrom: !directoryChanged && !override.workingDirectory }),
       this.sendStatus(msgChannel, 'thinking...'),
     ]);
     // null fingerprint = a fetch failed, current state unknown; never treat
@@ -1892,6 +1902,7 @@ class ClaudeAdapter extends BaseAdapter {
         pp.spawnMode = this._effectiveMode(msgChannel);
         pp.spawnModel = runtime.model;
         pp.spawnEffort = runtime.effort;
+        pp.workingDirectory = this.workingDir;
         const resumed = attempt === 0 && (!!this._channelSessions[msgChannel] || !!forkSourceId);
         this._log(`Spawned persistent process for ${msgChannel} (attempt ${attempt + 1})`);
 

@@ -539,6 +539,11 @@ export const messages = {
   },
 
   threadSettings: {
+    workingDirectory: 'Working directory',
+    workingDirectoryHint: 'Enter an existing absolute folder path on the Codex or Claude device. Leave blank to use each agent’s default.',
+    workingDirectorySave: 'Save working directory',
+    workingDirectorySaved: 'Channel working directory saved.',
+    workingDirectoryFailed: 'Could not save the working directory.',
     runtimeTitle: 'Models in this channel',
     runtimeHint: 'These settings apply to each agent’s next reply in this channel.',
     runtimeDefault: 'Use agent default',

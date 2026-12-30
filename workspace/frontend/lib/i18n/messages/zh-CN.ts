@@ -531,6 +531,11 @@ export const messages: Messages = {
   },
 
   threadSettings: {
+    workingDirectory: '工作目录',
+    workingDirectoryHint: '填写 Codex 或 Claude 所在设备上已存在的绝对路径。留空时使用各智能体的默认目录。',
+    workingDirectorySave: '保存工作目录',
+    workingDirectorySaved: '已保存此会话的工作目录。',
+    workingDirectoryFailed: '无法保存工作目录。',
     runtimeTitle: '此会话使用的模型',
     runtimeHint: '每个智能体在此会话中的下一次回复将使用这里的设置。',
     runtimeDefault: '使用智能体默认值',

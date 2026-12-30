@@ -3073,6 +3073,7 @@ class WorkspaceApi {
   async updateChannelAccess(channel: string, update: ChannelAccessUpdate): Promise<unknown> {
     const body: Record<string, unknown> = { network: this.requireWorkspace() };
     if (update.icon !== undefined) body.icon = update.icon;
+    if (update.workingDirectory !== undefined) body.working_directory = update.workingDirectory;
     if (update.visibility !== undefined) body.visibility = update.visibility;
     if (update.participantsCanInvite !== undefined) body.participants_can_invite = update.participantsCanInvite;
     if (update.membersCanAddAgents !== undefined) body.members_can_add_agents = update.membersCanAddAgents;

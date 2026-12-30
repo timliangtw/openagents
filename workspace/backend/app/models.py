@@ -239,6 +239,7 @@ class Channel(Base):
     title = Column(Text, nullable=True)
     title_manually_set = Column(Boolean, default=False, server_default=text("FALSE"))
     created_by = Column(Text, nullable=True)
+    working_directory = Column(Text, nullable=True)
     master_agent = Column(Text, nullable=True)       # per-channel master
     resume_from = Column(Text, nullable=True)         # channel name to resume context from
     # Thread fork lineage: the source thread's name and the last message copied.

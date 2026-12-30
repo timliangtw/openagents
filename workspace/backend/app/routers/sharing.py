@@ -191,6 +191,12 @@ def _get_agent(db: Session, ctx: _Ctx, name: str) -> Optional[WorkspaceMember]:
     ).scalar_one_or_none()
 
 
+def _has_workspace_token(ctx: _Ctx, token: Optional[str]) -> bool:
+    """A browser presenting the workspace's operator credential."""
+    return bool(ctx.viewer.machine and not ctx.viewer.agent_name and token
+                and ctx.workspace.password_hash == token)
+
+
 def _display_names(db: Session, emails: Iterable[str]) -> Dict[str, Optional[str]]:
     emails = [e for e in set(emails) if e]
     if not emails:
@@ -383,6 +389,7 @@ def list_participants(
     from app.services.agent_sharing_requests import pending_request
     people = channel_participant_emails(db, ch)
     owner_names = _display_names(db, [m.owner_email for m in members.values() if m.owner_email])
+    token_viewer = _has_workspace_token(ctx, x_workspace_token)
     agents = []
     for name in agent_names:
         m = members.get(name)
@@ -393,7 +400,10 @@ def list_participants(
             "visibility": legacy_agent_visibility(usable.get(name, {})),
             "usable_by": usable.get(name),
             "owner_display_name": owner_names.get(_norm(m.owner_email)) if m else None,
-            "request_access": request_access(db, ctx.wid, ch, m, ctx.viewer.email),
+            "request_access": (
+                "yes" if token_viewer and m and m.status != "removed" and not personal
+                else request_access(db, ctx.wid, ch, m, ctx.viewer.email)
+            ),
             "runtime_settings": _runtime_settings(agent_participants[name]),
             "can_request_sharing": bool(m and m.status != "removed" and ctx.viewer.kind == "human"
                 and ctx.viewer.email in people and _norm(m.owner_email) in people
@@ -415,6 +425,8 @@ def list_participants(
         "collaboration": collaboration_settings(db, ctx.wid, ch.name) if config.THREAD_COLLABORATION_ENABLED else {},
         "thread_access_requests_supported": config.THREAD_AGENT_ACCESS_ENABLED,
         "can_manage": manage and not personal,
+        "can_set_working_directory": config.CHANNEL_WORKING_DIRECTORY_ENABLED and token_viewer and not personal,
+        "working_directory": ch.working_directory if config.CHANNEL_WORKING_DIRECTORY_ENABLED and token_viewer else None,
         "can_add_people": _can_manage_channel(db, ctx, ch),
         "can_add_agents": not personal and (manage or bool(participant and ch.members_can_add_agents)),
         "is_participant": participant,
@@ -456,7 +468,13 @@ def get_thread_agent_runtime(
         return json_response(ResponseCode.NOT_FOUND, "Thread not found")
     if not can_view_channel(db, ctx.wid, ctx.viewer, ch):
         return json_response(ResponseCode.FORBIDDEN, "No access to this thread")
-    return success_response(_runtime_settings(db.get(ChannelMember, (ch.id, agent))))
+    return success_response({
+        **_runtime_settings(db.get(ChannelMember, (ch.id, agent))),
+        "working_directory": ch.working_directory if (
+            config.CHANNEL_WORKING_DIRECTORY_ENABLED
+            and (_has_workspace_token(ctx, x_workspace_token) or ctx.viewer.agent_name == agent)
+        ) else None,
+    })
 
 
 @router.put("/channels/{channel}/agents/{agent}/runtime-settings")

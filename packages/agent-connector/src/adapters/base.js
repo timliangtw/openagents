@@ -30,6 +30,7 @@ function isGuestMessage(msg) {
 }
 
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('node:async_hooks');
 const { WorkspaceClient, SessionRevokedError } = require('../workspace-client');
 const { generateSessionTitle, SESSION_DEFAULT_RE, redactSecrets, secretValues } = require('./utils');
 const { defaultAgentWorkdir } = require('../paths');
@@ -196,18 +197,85 @@ function cleanEffort(value) {
 }
 
 class BaseAdapter {
+  get workingDir() {
+    return this._turnDirectory?.getStore() || this._workingDir;
+  }
+
+  set workingDir(directory) {
+    this._workingDir = directory;
+  }
+
   async _threadAgentRuntime(channelName) {
-    if (process.env.OPENAGENTS_CHANNEL_RUNTIME_SETTINGS !== '1' || !channelName || channelName.startsWith('dm:')) {
-      return {};
-    }
     try {
       const settings = await this.client.getThreadAgentRuntime(this.workspaceId, channelName, this.agentName, this.token);
-      return { model: settings.model || null, effort: cleanEffort(settings.reasoning_effort) };
+      return {
+        model: settings.model || null,
+        effort: cleanEffort(settings.reasoning_effort),
+        workingDirectory: settings.working_directory || null,
+      };
     } catch (error) {
       if (error.status === 404) return {};
-      this._log(`Could not load model settings for ${channelName}: ${error.message}`, 'warn');
+      this._log(`Could not load runtime settings for ${channelName}: ${error.message}`, 'warn');
       await this.sendError(channelName, 'Could not load this channel’s model settings. Please retry.');
       return null;
+    }
+  }
+
+  async _runThreadMessage(channel, msg) {
+    if (process.env.OPENAGENTS_CHANNEL_RUNTIME_SETTINGS !== '1'
+      || !['claude', 'codex'].includes(this.agentType) || !channel || channel.startsWith('dm:')) {
+      return this._handleMessage(msg);
+    }
+    const runtime = await this._threadAgentRuntime(channel);
+    if (!runtime || this._stoppedBeforeStart(channel)) return;
+    if (!runtime.workingDirectory || this._guestChannels.has(channel)) {
+      return this._handleMessage(msg, runtime);
+    }
+    let directory;
+    try {
+      if (!path.isAbsolute(runtime.workingDirectory)) throw new Error('Directory is not absolute on this device');
+      directory = await fs.promises.realpath(runtime.workingDirectory);
+      if (!(await fs.promises.stat(directory)).isDirectory()) throw new Error('Path is not a directory');
+      await fs.promises.access(directory, fs.constants.X_OK);
+    } catch {
+      await this.sendError(channel, `This channel’s working directory is unavailable on this device: ${runtime.workingDirectory}`);
+      return;
+    }
+    if (this._stoppedBeforeStart(channel)) return;
+    return this._turnDirectory.run(directory, () => this._handleMessage(msg, runtime));
+  }
+
+  _sessionDirectoryRecords() {
+    if (!this._sessionDirectories) {
+      this._sessionDirectories = Object.create(null);
+      try {
+        Object.assign(this._sessionDirectories, JSON.parse(fs.readFileSync(`${this._sessionsFile}.workdirs`, 'utf8')));
+      } catch {}
+    }
+    return this._sessionDirectories;
+  }
+
+  _sessionDirectoryChanged(channel, sessionId) {
+    if (!sessionId || process.env.OPENAGENTS_CHANNEL_RUNTIME_SETTINGS !== '1') return false;
+    const record = this._sessionDirectoryRecords()[channel];
+    const previous = record?.sessionId === sessionId ? record.directory : this._workingDir;
+    return path.resolve(previous || process.cwd()) !== path.resolve(this.workingDir || process.cwd());
+  }
+
+  _rememberSessionDirectory(channel, sessionId) {
+    if (!this._sessionsFile || process.env.OPENAGENTS_CHANNEL_RUNTIME_SETTINGS !== '1') return;
+    const records = this._sessionDirectoryRecords();
+    const directory = this.workingDir || null;
+    const previous = records[channel];
+    if (previous?.sessionId === sessionId && previous.directory === directory) return;
+    records[channel] = { sessionId, directory };
+    const filename = `${this._sessionsFile}.workdirs`;
+    try {
+      fs.mkdirSync(path.dirname(filename), { recursive: true });
+      fs.writeFileSync(`${filename}.tmp`, JSON.stringify(records), { mode: 0o600 });
+      fs.renameSync(`${filename}.tmp`, filename);
+    } catch (error) {
+      this._log(`Could not persist session working directories: ${error.message}`, 'warn');
     }
   }
 
@@ -235,6 +303,7 @@ class BaseAdapter {
     this.endpoint = endpoint || DEFAULT_ENDPOINT;
     this.agentEnv = agentEnv || process.env;
     this.agentType = agentType;
+    this._turnDirectory = new AsyncLocalStorage();
     this.workingDir = workingDir || undefined;
     // Optional callback the daemon supplies to surface live runtime/connectivity
     // status (reason + redacted message) into daemon.status.json so the Agents
@@ -1900,13 +1969,13 @@ class BaseAdapter {
               // this agent's own folder and the web.
               this._guestChannels.add(channel);
               try {
-                await this._handleMessage(current);
+                await this._runThreadMessage(channel, current);
               } finally {
                 this._guestChannels.delete(channel);
               }
             }
           } else {
-            await this._handleMessage(current);
+            await this._runThreadMessage(channel, current);
           }
         }
       } catch (e) {
