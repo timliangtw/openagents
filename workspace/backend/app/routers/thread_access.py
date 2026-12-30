@@ -14,10 +14,11 @@
 """
 
 import logging
-from pathlib import PurePosixPath, PureWindowsPath
+import os
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -84,6 +85,55 @@ def is_channel_owner(ctx: _Ctx, ch: Channel) -> bool:
     if ctx.viewer.is_agent:
         return ctx.viewer.owner_email == owner
     return bool(ctx.viewer.email) and ctx.viewer.email == owner
+
+
+@router.get("/channels/{channel}/working-directories")
+def browse_working_directories(
+    channel: str,
+    response: Response,
+    network: str = Query(...),
+    path: Optional[str] = Query(None, max_length=4096),
+    db: Session = Depends(get_db),
+    x_workspace_token: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+):
+    ctx, err = _load(db, network, x_workspace_token, authorization)
+    if err:
+        return err
+    configured_root = config.CHANNEL_WORKING_DIRECTORY_BROWSE_ROOT
+    if (not config.CHANNEL_WORKING_DIRECTORY_ENABLED or not configured_root
+            or not _has_workspace_token(ctx, x_workspace_token)):
+        return json_response(ResponseCode.FORBIDDEN, "Browsing working directories is unavailable")
+    ch = _get_channel(db, ctx, channel)
+    if ch is None or not can_view_channel(db, ctx.wid, ctx.viewer, ch):
+        return json_response(ResponseCode.NOT_FOUND, "Thread not found")
+    from app.services.personal_assistant import require_shareable_channel
+    require_shareable_channel(db, ch)
+
+    root = Path(configured_root)
+    requested = Path(path) if path is not None else root
+    if not root.is_absolute() or not requested.is_absolute():
+        return json_response(ResponseCode.BAD_REQUEST, "Expected an absolute directory path")
+    try:
+        root = root.resolve(strict=True)
+        folder = requested.resolve()
+        if not folder.is_relative_to(root):
+            return json_response(ResponseCode.FORBIDDEN, "Directory is outside the browsing root")
+        with os.scandir(folder) as entries:
+            children = sorted(
+                (entry.name for entry in entries
+                 if not entry.name.startswith(".") and entry.is_dir(follow_symlinks=False)),
+                key=str.casefold,
+            )
+    except (OSError, ValueError, RuntimeError):
+        return json_response(ResponseCode.NOT_FOUND, "Could not open this directory")
+
+    response.headers["Cache-Control"] = "no-store"
+    return success_response({
+        "path": str(folder),
+        "parent": str(folder.parent) if folder != root else None,
+        "folders": [{"name": name, "path": str(folder / name)} for name in children],
+    })
 
 
 @router.patch("/channels/{channel}")

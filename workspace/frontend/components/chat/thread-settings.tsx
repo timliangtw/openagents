@@ -222,6 +222,7 @@ export function ThreadSettings({ session }: { session: WorkspaceSession }) {
                     <FieldSeparator />
                     <ThreadWorkingDirectory key={participants.working_directory || ''}
                       channel={session.sessionId} directory={participants.working_directory || ''}
+                      canBrowse={!!participants.can_browse_working_directory}
                       onSaved={working_directory => setParticipants(previous => previous && ({ ...previous, working_directory }))} />
                   </>}
                   <FieldSeparator />

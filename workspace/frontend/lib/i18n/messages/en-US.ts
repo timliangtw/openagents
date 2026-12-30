@@ -540,6 +540,8 @@ export const messages = {
 
   threadSettings: {
     workingDirectory: 'Working directory',
+    workingDirectoryBrowse: 'Browse',
+    workingDirectoryBrowseFailed: 'Could not open this folder.',
     workingDirectoryHint: 'Enter an existing absolute folder path on the Codex or Claude device. Leave blank to use each agent’s default.',
     workingDirectorySave: 'Save working directory',
     workingDirectorySaved: 'Channel working directory saved.',

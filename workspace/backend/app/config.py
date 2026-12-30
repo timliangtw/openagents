@@ -80,6 +80,7 @@ class Config:
     CHANNEL_WORKING_DIRECTORY_ENABLED: bool = os.environ.get(
         "CHANNEL_WORKING_DIRECTORY_ENABLED", ""
     ).lower() in ("1", "true", "yes")
+    CHANNEL_WORKING_DIRECTORY_BROWSE_ROOT: str = os.environ.get("CHANNEL_WORKING_DIRECTORY_BROWSE_ROOT", "")
 
     # Agent offline timeout in seconds
     AGENT_TIMEOUT_SECONDS: int = int(os.environ.get("AGENT_TIMEOUT_SECONDS", "60"))

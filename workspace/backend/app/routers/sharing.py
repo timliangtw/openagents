@@ -420,12 +420,14 @@ def list_participants(
     from app.config import config
     sharing = db.get(ChannelAgentSharing, (ch.id, ctx.viewer.email)) if ctx.viewer.email else None
     from app.services.thread_collaboration import settings as collaboration_settings
+    can_set_working_directory = config.CHANNEL_WORKING_DIRECTORY_ENABLED and token_viewer and not personal
     return success_response({
         "collaboration_supported": config.THREAD_COLLABORATION_ENABLED,
         "collaboration": collaboration_settings(db, ctx.wid, ch.name) if config.THREAD_COLLABORATION_ENABLED else {},
         "thread_access_requests_supported": config.THREAD_AGENT_ACCESS_ENABLED,
         "can_manage": manage and not personal,
-        "can_set_working_directory": config.CHANNEL_WORKING_DIRECTORY_ENABLED and token_viewer and not personal,
+        "can_set_working_directory": can_set_working_directory,
+        "can_browse_working_directory": can_set_working_directory and bool(config.CHANNEL_WORKING_DIRECTORY_BROWSE_ROOT),
         "working_directory": ch.working_directory if config.CHANNEL_WORKING_DIRECTORY_ENABLED and token_viewer else None,
         "can_add_people": _can_manage_channel(db, ctx, ch),
         "can_add_agents": not personal and (manage or bool(participant and ch.members_can_add_agents)),

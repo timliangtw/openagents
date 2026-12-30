@@ -1683,9 +1683,16 @@ export interface WorkspaceSession {
   membersCanAddAgents?: boolean;
 }
 
+export interface ChannelWorkingDirectories {
+  path: string;
+  parent: string | null;
+  folders: { name: string; path: string }[];
+}
+
 export interface ChannelParticipants {
   collaboration_supported?: boolean;
   can_set_working_directory?: boolean;
+  can_browse_working_directory?: boolean;
   working_directory?: string | null;
   collaboration?: Record<string, { instructions: string; review_after: string | null }>;
   thread_access_requests_supported?: boolean;

@@ -532,6 +532,8 @@ export const messages: Messages = {
 
   threadSettings: {
     workingDirectory: '工作目录',
+    workingDirectoryBrowse: '浏览',
+    workingDirectoryBrowseFailed: '无法打开此文件夹。',
     workingDirectoryHint: '填写 Codex 或 Claude 所在设备上已存在的绝对路径。留空时使用各智能体的默认目录。',
     workingDirectorySave: '保存工作目录',
     workingDirectorySaved: '已保存此会话的工作目录。',

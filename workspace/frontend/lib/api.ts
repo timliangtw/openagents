@@ -80,6 +80,7 @@ import type {
   AgentGrantResult,
   AgentProfileUpdate,
   ChannelParticipants,
+  ChannelWorkingDirectories,
   ChannelVisibility,
   InviteTargetKind,
   ParticipantAddResult,
@@ -3067,6 +3068,14 @@ class WorkspaceApi {
   async setThreadAgentSharing(channel: string, mode: 'no' | 'yes' | 'approval'): Promise<void> {
     await this.request(`/v1/channels/${encodeURIComponent(channel)}/my-agent-sharing`, {
       method: 'PATCH', body: JSON.stringify({ network: this.requireWorkspace(), mode }),
+    });
+  }
+
+  async browseChannelWorkingDirectories(channel: string, path?: string): Promise<ChannelWorkingDirectories> {
+    const params = new URLSearchParams({ network: this.requireWorkspace() });
+    if (path) params.set('path', path);
+    return this.request(`/v1/channels/${encodeURIComponent(channel)}/working-directories?${params}`, {
+      signal: AbortSignal.timeout(8000),
     });
   }
 
