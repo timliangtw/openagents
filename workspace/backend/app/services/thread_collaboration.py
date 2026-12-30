@@ -18,13 +18,13 @@ def settings(db, workspace_id, channel_name):
     return dict((event.payload or {}).get('agents') or {}) if event else {}
 
 
-def save(db, workspace_id, channel_name, agent, instructions, review_after, actor):
+def save(db, workspace_id, channel_name, agent, instructions, review_after, actor: str | None):
     latest = db.scalar(select(func.max(EventRecord.timestamp)).where(EventRecord.network_id == str(workspace_id), EventRecord.target == f"channel/{channel_name}", EventRecord.type == EVENT_TYPE)) or 0
     timestamp = max(time.time_ns() // 1_000_000, latest + 1)
     value = settings(db, workspace_id, channel_name)
     value[agent] = {'instructions': instructions, 'review_after': review_after}
     db.add(EventRecord(id=str(uuid.uuid4()), network_id=str(workspace_id), type=EVENT_TYPE,
-        source=f'human:{actor}', target=f'channel/{channel_name}', visibility='channel',
+        source=f'human:{actor}' if actor else 'system:workspace-token', target=f'channel/{channel_name}', visibility='channel',
         payload={'agents': value}, metadata_={'target_agents': ['__no_response__']}, timestamp=timestamp))
     return value
 

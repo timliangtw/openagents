@@ -197,6 +197,11 @@ def _has_workspace_token(ctx: _Ctx, token: Optional[str]) -> bool:
                 and ctx.workspace.password_hash == token)
 
 
+def _can_edit_thread_roles_with_token(ctx: _Ctx, channel: Channel, token: Optional[str]) -> bool:
+    return (config.THREAD_COLLABORATION_ENABLED and config.THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED
+            and not channel.service_id and _has_workspace_token(ctx, token))
+
+
 def _display_names(db: Session, emails: Iterable[str]) -> Dict[str, Optional[str]]:
     emails = [e for e in set(emails) if e]
     if not emails:
@@ -423,6 +428,7 @@ def list_participants(
     can_set_working_directory = config.CHANNEL_WORKING_DIRECTORY_ENABLED and token_viewer and not personal
     return success_response({
         "collaboration_supported": config.THREAD_COLLABORATION_ENABLED,
+        "can_edit_thread_roles_with_token": not personal and _can_edit_thread_roles_with_token(ctx, ch, x_workspace_token),
         "collaboration": collaboration_settings(db, ctx.wid, ch.name) if config.THREAD_COLLABORATION_ENABLED else {},
         "thread_access_requests_supported": config.THREAD_AGENT_ACCESS_ENABLED,
         "can_manage": manage and not personal,

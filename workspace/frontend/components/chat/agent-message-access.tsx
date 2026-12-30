@@ -100,11 +100,15 @@ export function AgentSharingAction({ agentName }: { agentName: string }) {
 
 
 export function useThreadCollaboration() {
-  const context = useContext(Context);
+  const data = useContext(Context)?.data;
   const { currentUser } = useWorkspace();
   return {
-    supported: !!context?.data?.collaboration_supported,
-    roles: context?.data?.collaboration || {},
-    canEdit: (agent: WorkspaceAgent) => !!context?.data?.collaboration_supported && !!context.data.is_participant && (!!context.data.can_manage || agent.ownerEmail?.toLowerCase() === currentUser.id?.toLowerCase()),
+    supported: !!data?.collaboration_supported,
+    roles: data?.collaboration || {},
+    canEdit: (agent: WorkspaceAgent) => !!data?.collaboration_supported && (
+      !!data.can_edit_thread_roles_with_token || (!!data.is_participant && (
+        !!data.can_manage || agent.ownerEmail?.toLowerCase() === currentUser.id?.toLowerCase()
+      ))
+    ),
   };
 }

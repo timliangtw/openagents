@@ -32,7 +32,9 @@ from app.routers.sharing import (
     _Ctx,
     _actor_name,
     _actor_source,
+    _can_edit_thread_roles_with_token,
     _display_names,
+    _get_agent,
     _get_channel,
     _has_workspace_token,
     _is_workspace_member,
@@ -672,10 +674,10 @@ class ThreadAgentInstructions(BaseModel):
 def save_thread_agent_instructions(channel: str, agent: str, body: ThreadAgentInstructions,
     db: Session = Depends(get_db), x_workspace_token: Optional[str] = Header(None),
     authorization: Optional[str] = Header(None)):
-    from app.config import config
-    from app.models import WorkspaceMember, ChannelMember
+    from app.models import ChannelMember
     from app.services import thread_collaboration
     from app.services.access_model import can_manage_thread_settings
+    from app.services.personal_assistant import require_shareable_channel
     if not config.THREAD_COLLABORATION_ENABLED:
         return json_response(ResponseCode.FORBIDDEN, 'Thread collaboration settings are not enabled yet')
     ctx, err = _load(db, body.network, x_workspace_token, authorization)
@@ -685,16 +687,19 @@ def save_thread_agent_instructions(channel: str, agent: str, body: ThreadAgentIn
     if not ch or not can_view_channel(db, ctx.wid, ctx.viewer, ch):
         return json_response(ResponseCode.NOT_FOUND, 'Thread not found')
     ch = db.execute(select(Channel).where(Channel.id == ch.id).with_for_update()).scalar_one()
-    member = db.execute(select(WorkspaceMember).where(WorkspaceMember.workspace_id == ctx.wid,
-        WorkspaceMember.agent_name == agent, WorkspaceMember.status != 'removed')).scalar_one_or_none()
-    if (ctx.viewer.kind != 'human' or not member or ch.service_id
-            or ctx.viewer.email not in channel_participant_emails(db, ch)
-            or not db.get(ChannelMember, (ch.id, agent))
-            or not (can_manage_thread_settings(db, ctx.viewer, ch) or _norm(member.owner_email) == ctx.viewer.email)):
-        return json_response(ResponseCode.FORBIDDEN, 'Only the thread manager or agent owner can edit this role')
+    member = _get_agent(db, ctx, agent)
+    forbidden = 'Only a thread manager, agent owner, or authorized workspace operator can edit this role'
+    if not member or ch.service_id or not db.get(ChannelMember, (ch.id, agent)):
+        return json_response(ResponseCode.FORBIDDEN, forbidden)
+    viewer = ctx.viewer
+    if _can_edit_thread_roles_with_token(ctx, ch, x_workspace_token):
+        require_shareable_channel(db, ch)
+    elif (viewer.kind != 'human' or viewer.email not in channel_participant_emails(db, ch)
+          or not (can_manage_thread_settings(db, viewer, ch) or _norm(member.owner_email) == viewer.email)):
+        return json_response(ResponseCode.FORBIDDEN, forbidden)
     if body.review_after and (body.review_after == agent or not db.get(ChannelMember, (ch.id, body.review_after))):
         return json_response(ResponseCode.BAD_REQUEST, 'Choose another agent in this thread to review')
-    values = thread_collaboration.save(db, ctx.wid, ch.name, agent, body.instructions.strip(), body.review_after, ctx.viewer.email)
+    values = thread_collaboration.save(db, ctx.wid, ch.name, agent, body.instructions.strip(), body.review_after, viewer.email)
     db.commit()
     return success_response({'agents': values})
 

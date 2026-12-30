@@ -1691,6 +1691,7 @@ export interface ChannelWorkingDirectories {
 
 export interface ChannelParticipants {
   collaboration_supported?: boolean;
+  can_edit_thread_roles_with_token?: boolean;
   can_set_working_directory?: boolean;
   can_browse_working_directory?: boolean;
   working_directory?: string | null;

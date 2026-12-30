@@ -55,6 +55,8 @@ Events flow through a mod pipeline: `mod/auth` → `mod/workspace` → `mod/pers
 | `IDENTITY_MODE` | `standalone` | Agent identity: `standalone` or `shared` |
 | `CHANNEL_WORKING_DIRECTORY_ENABLED` | `false` | Let operators using a workspace token set a channel working directory. Set `OPENAGENTS_CHANNEL_RUNTIME_SETTINGS=1` on the Codex and Claude Code connectors that should use it. |
 | `CHANNEL_WORKING_DIRECTORY_BROWSE_ROOT` | unset | Absolute project directory to browse from Channel settings. Mount it at the same path on the backend and agent hosts if they run in separate containers. |
+| `THREAD_COLLABORATION_ENABLED` | `false` | Enable per-thread agent instructions and reviewer settings. |
+| `THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED` | `false` | Allow holders of the workspace token to edit these settings in group threads when thread collaboration is enabled. |
 | `CORS_ORIGINS` | `*` | Allowed CORS origins (comma-separated) |
 | `AGENT_TIMEOUT_SECONDS` | `60` | Seconds before agent is considered offline |
 | `LIVE_STREAM_ENABLED` | `true` (needs `REDIS_URL`) | Web and desktop clients get messages and panel updates over one live connection (`GET /v1/events/live`) instead of timed polling. On whenever Redis is configured; set `false` to turn it off. Clients fall back to polling when it is off or a connection drops. |

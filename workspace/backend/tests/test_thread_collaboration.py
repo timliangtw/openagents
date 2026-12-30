@@ -1,7 +1,9 @@
 """Thread settings are isolated, authorized and server-controlled."""
 import pytest
+from sqlalchemy import select
 from app.config import config
-from app.services.thread_collaboration import save, settings, instruction_blocks
+from app.models import EventRecord
+from app.services.thread_collaboration import EVENT_TYPE, save, settings, instruction_blocks
 from tests.test_visibility import people, no_push, _bearer
 from tests.test_agent_request_sharing import private_agent
 
@@ -25,6 +27,30 @@ def test_owner_can_save_but_other_participant_cannot(client, workspace, private_
     assert private_agent.description != 'Review and cite evidence'
     assert update(client, workspace, review_after='agent-alpha').status_code == 400
     assert update(client, workspace, review_after='missing').status_code == 400
+
+
+def test_workspace_token_can_edit_roles_only_when_authorized(client, workspace, private_agent, db, monkeypatch):
+    endpoint = '/v1/channels/settings-test/agents/agent-alpha/collaboration'
+    participants = '/v1/channels/settings-test/participants'
+    headers = {'X-Workspace-Token': workspace['token']}
+    params = {'network': workspace['id']}
+    body = {**params, 'instructions': 'Review in this thread only'}
+
+    monkeypatch.setattr(config, 'THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED', False)
+    assert client.put(endpoint, headers=headers, json=body).status_code == 403
+    assert client.get(participants, headers=headers, params=params).json()['data']['can_edit_thread_roles_with_token'] is False
+
+    monkeypatch.setattr(config, 'THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED', True)
+    assert client.put(endpoint, json=body).status_code == 401
+    assert client.put(endpoint, headers={**headers, 'X-Agent-Name': 'agent-alpha'}, json=body).status_code == 403
+    assert update(client, workspace, user='vic').status_code == 403
+    assert client.get(participants, headers=headers, params=params).json()['data']['can_edit_thread_roles_with_token'] is True
+    response = client.put(endpoint, headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    event = db.execute(select(EventRecord).where(EventRecord.type == EVENT_TYPE)).scalar_one()
+    assert event.source == 'system:workspace-token'
+    assert instruction_blocks(db, workspace['id'], 'settings-test', ['agent-alpha']) == {'agent-alpha': body['instructions']}
+    assert instruction_blocks(db, workspace['id'], 'other-thread', ['agent-alpha']) == {}
 
 
 def test_last_update_wins_even_in_same_millisecond(db, workspace, monkeypatch):
