@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import select
 from app.models import EventRecord, WorkspaceMember
-from app.services.review_handoff import reviewer_targets, reviews_agent
+from app.services.review_handoff import TOKEN_REVIEW_REQUEST, reviewer_targets, reviews_agent
 from tests.test_response_mode import multi_agent_workspace, router_workspace
 from tests.test_llm_router import _make_event
 
@@ -67,3 +67,38 @@ def test_thread_review_role_overrides_global_description(db, multi_agent_workspa
     save(db, ws.id, ch.name, reviewer.agent_name, 'Review citations', 'agent-master', ws.creator_email)
     db.flush()
     assert reviewer_targets(db, ws, ch, event) == ['agent-worker']
+
+
+@pytest.mark.parametrize('case,expected', [
+    ('success', ['agent-worker']), ('unverified', []), ('incomplete', []), ('stale', []),
+    ('manual_handoff', []), ('approval_required', []),
+])
+def test_selected_reviewer_runs_after_worker_in_token_workspace(db, multi_agent_workspace, monkeypatch, case, expected):
+    from app.config import config
+    from app.services.thread_collaboration import instruction_blocks, save
+    monkeypatch.setattr(config, 'THREAD_COLLABORATION_ENABLED', True)
+    monkeypatch.setattr(config, 'THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED', True)
+    monkeypatch.setattr(config, 'AUTOMATIC_REVIEW_HANDOFF_ENABLED', False)
+    ws, ch, reviewer, root, event = setup_review(db, multi_agent_workspace)
+    root.source = 'human:local-browser'
+    root.metadata_ = {**root.metadata_, TOKEN_REVIEW_REQUEST: case != 'unverified'}
+    event.metadata.update(status_kind='completed', in_reply_to=root.id)
+    save(db, ws.id, ch.name, 'agent-master', 'Do the implementation', reviewer.agent_name, None)
+    if case == 'incomplete':
+        event.metadata.pop('status_kind')
+    if case == 'stale':
+        event.metadata['in_reply_to'] = 'a-different-turn'
+    if case == 'approval_required':
+        reviewer.request_approver_email = ws.creator_email
+    if case == 'manual_handoff':
+        db.add(EventRecord(id='already-handed-off', network_id=ws.id, type=root.type, target=root.target,
+                          source=event.source, payload={'content': 'Take over the review'},
+                          metadata_={'target_agents': ['agent-worker']}, timestamp=root.timestamp + 1))
+    db.flush()
+
+    assert instruction_blocks(db, ws.id, ch.name, ['agent-master']) == {'agent-master': 'Do the implementation'}
+    assert reviewer_targets(db, ws, ch, event) == expected
+    if expected:
+        assert event.metadata['orchestration']['agent'] == 'agent-worker'
+        assert event.metadata['orchestration']['action'] == 'next'
+        assert reviewer_targets(db, ws, ch, event) == []

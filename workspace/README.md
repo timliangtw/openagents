@@ -55,7 +55,7 @@ Events flow through a mod pipeline: `mod/auth` → `mod/workspace` → `mod/pers
 | `IDENTITY_MODE` | `standalone` | Agent identity: `standalone` or `shared` |
 | `CHANNEL_WORKING_DIRECTORY_ENABLED` | `false` | Let operators using a workspace token set a channel working directory. Set `OPENAGENTS_CHANNEL_RUNTIME_SETTINGS=1` on the Codex and Claude Code connectors that should use it. |
 | `CHANNEL_WORKING_DIRECTORY_BROWSE_ROOT` | unset | Absolute project directory to browse from Channel settings. Mount it at the same path on the backend and agent hosts if they run in separate containers. |
-| `THREAD_COLLABORATION_ENABLED` | `false` | Enable per-thread agent instructions and reviewer settings. |
+| `THREAD_COLLABORATION_ENABLED` | `false` | Enable per-thread agent instructions and forward completed turns to the selected reviewer in proactive threads. |
 | `THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED` | `false` | Allow holders of the workspace token to edit these settings in group threads when thread collaboration is enabled. |
 | `CORS_ORIGINS` | `*` | Allowed CORS origins (comma-separated) |
 | `AGENT_TIMEOUT_SECONDS` | `60` | Seconds before agent is considered offline |

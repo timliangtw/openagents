@@ -5,6 +5,8 @@ from app.models import Channel, EventRecord, WorkspaceMember
 from app.services.thread_activity import sender_email
 from app.services.thread_agent_requests import request_access
 
+TOKEN_REVIEW_REQUEST = 'workspace_token_review_request'
+
 
 def reviews_agent(description, agent_name):
     text = (description or '').strip()
@@ -15,51 +17,82 @@ def reviews_agent(description, agent_name):
 
 def reviewer_targets(db, workspace, channel, event):
     from app.config import config
-    if not config.AUTOMATIC_REVIEW_HANDOFF_ENABLED:
+    if not (config.THREAD_COLLABORATION_ENABLED or config.AUTOMATIC_REVIEW_HANDOFF_ENABLED):
         return []
-    if channel.response_mode == 'passive' or channel.orchestration_mode == 'workflow':
+    if channel.response_mode == 'passive' or channel.orchestration_mode == 'workflow' or channel.service_id:
         return []
     if not event.source.startswith('openagents:') or (event.payload or {}).get('message_type', 'chat') != 'chat':
         return []
     if not str((event.payload or {}).get('content') or '').strip():
         return []
     executor = event.source.removeprefix('openagents:')
-    # Serialize deduplication with the message transaction.
+    # Settings edits and completion processing use the same channel lock.
     db.execute(select(Channel).where(Channel.id == channel.id).with_for_update()).scalar_one()
-    root = db.execute(select(EventRecord).where(EventRecord.network_id == workspace.id,
-        EventRecord.target == f'channel/{channel.name}', EventRecord.type == 'workspace.message.posted',
-        EventRecord.source.like('human:%')).order_by(EventRecord.timestamp.desc()).limit(1)).scalar_one_or_none()
-    if not root or (root.payload or {}).get('message_type', 'chat') != 'chat':
+    from app.services.thread_collaboration import settings
+    roles = settings(db, workspace.id, channel.name) if config.THREAD_COLLABORATION_ENABLED else {}
+    reviewer = (roles.get(executor) or {}).get('review_after')
+    if not reviewer and not config.AUTOMATIC_REVIEW_HANDOFF_ENABLED:
+        return []
+    from app.services.completion_routing import latest_human
+    db.flush()
+    root = latest_human(db, workspace.id, f'channel/{channel.name}')
+    if not root:
         return []
     meta = root.metadata_ or {}
-    if meta.get('target_agents') != [executor] or 'review_dispatched' in meta:
+    if meta.get('recalled') or meta.get('target_agents') != [executor] or 'review_dispatched' in meta:
         return []
-    if event.metadata.get('in_reply_to') and event.metadata['in_reply_to'] != root.id:
+    reply_to = event.metadata.get('in_reply_to')
+    if reply_to and reply_to != root.id:
+        return []
+    if reviewer and (event.metadata.get('status_kind') != 'completed' or reply_to != root.id):
         return []
     text = re.sub(r'^@[\w.-]+\s*', '', str((root.payload or {}).get('content') or '').strip())
     if re.fullmatch(r'(?:hi|hello|hey|thanks|thank you|ok|test|你好|谢谢|好的|测试)[\s!.?！。？]*', text, re.I):
         return []
     requester = sender_email(root)
-    if not requester:
+    token_request = (reviewer and not requester and config.THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED
+                     and meta.get(TOKEN_REVIEW_REQUEST) is True)
+    if not requester and not token_request:
         return []
     names = [p.agent_name for p in channel.participants or [] if p.agent_name != executor]
+    if reviewer:
+        if reviewer not in names:
+            return []
+        names = [reviewer]
+        # The agent may already have used an explicit handoff before its final turn.
+        earlier_messages = db.execute(select(EventRecord.metadata_).where(
+            EventRecord.network_id == workspace.id, EventRecord.target == root.target,
+            EventRecord.type == root.type, EventRecord.source == event.source,
+            EventRecord.timestamp >= root.timestamp,
+        )).scalars()
+        if any(reviewer in ((item or {}).get('target_agents') or []) for item in earlier_messages):
+            return []
     members = db.execute(select(WorkspaceMember).where(WorkspaceMember.workspace_id == workspace.id,
         WorkspaceMember.agent_name.in_(names), WorkspaceMember.status != 'removed')).scalars().all()
-    from app.services.thread_collaboration import settings
-    roles = settings(db, workspace.id, channel.name) if config.THREAD_COLLABORATION_ENABLED else {}
+    from app.services.personal_assistant import is_yumi
     targets, blocked = [], []
     for member in members:
         configured = roles.get(member.agent_name)
-        should_review = configured.get('review_after') == executor if configured is not None else reviews_agent(member.description, executor)
+        should_review = reviewer == member.agent_name if reviewer else (
+            configured.get('review_after') == executor if configured is not None else reviews_agent(member.description, executor)
+        )
         if not should_review:
             continue
         # Never bypass per-request owner approval during an automatic follow-up.
-        if request_access(db, workspace.id, channel, member, requester) != 'yes':
+        if (is_yumi(db, workspace.id, member.agent_name) or member.request_approver_email
+                or (not token_request and request_access(db, workspace.id, channel, member, requester) != 'yes')):
             blocked.append(member.agent_name)
         else:
             targets.append(member.agent_name)
     if targets or blocked:
         root.metadata_ = {**meta, 'review_dispatched': targets, 'review_blocked': blocked}
         event.metadata['review_handoff'] = {'request_id': root.id, 'reviewers': targets, 'blocked': blocked}
-        event.metadata['requester_email'] = requester
+        if requester:
+            event.metadata['requester_email'] = requester
+    if reviewer in targets:
+        event.metadata['orchestration'] = {
+            'action': 'next', 'root_id': root.id, 'agent': reviewer,
+            'task': f'Review the completed response from {executor} against the original request. '
+                    'Report your findings and answer any open questions you can in this thread.',
+        }
     return targets

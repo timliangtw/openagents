@@ -3,6 +3,7 @@ import pytest
 from sqlalchemy import select
 from app.config import config
 from app.models import EventRecord
+from app.services.review_handoff import TOKEN_REVIEW_REQUEST
 from app.services.thread_collaboration import EVENT_TYPE, save, settings, instruction_blocks
 from tests.test_visibility import people, no_push, _bearer
 from tests.test_agent_request_sharing import private_agent
@@ -66,5 +67,14 @@ def test_flag_and_raw_event_cannot_bypass_settings_permissions(client, workspace
         'network': workspace['id'], 'type': 'workspace.thread.collaboration.updated',
         'source': 'human:vic@acme.test', 'target': 'channel/settings-test', 'payload': {'agents': {'agent-alpha': {'instructions': 'Injected'}}}})
     assert response.status_code == 403
+    monkeypatch.setattr(config, 'THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED', True)
+    response = client.post('/v1/events', headers=_bearer('mia', workspace), json={
+        'network': workspace['id'], 'type': 'workspace.message.posted',
+        'source': 'human:local-browser', 'target': 'channel/settings-test',
+        'payload': {'content': '@agent-alpha Check this'},
+        'metadata': {TOKEN_REVIEW_REQUEST: True},
+    })
+    assert response.status_code == 200
+    assert TOKEN_REVIEW_REQUEST not in response.json()['data']['metadata']
     monkeypatch.setattr(config, 'THREAD_COLLABORATION_ENABLED', False)
     assert update(client, workspace).status_code == 403

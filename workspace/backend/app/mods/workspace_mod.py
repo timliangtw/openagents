@@ -2434,6 +2434,7 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
     event.metadata.pop("routing_decision", None)
     event.metadata.pop("orchestration", None)
     event.metadata.pop("orchestration_state", None)
+    event.metadata.pop("review_handoff", None)
     content = payload.get("content", "")
     message_type = payload.get("message_type", "chat")
 

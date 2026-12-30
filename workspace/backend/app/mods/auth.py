@@ -43,7 +43,7 @@ class AuthMod(GuardMod):
             logger.warning("auth: no workspace in context, rejecting event")
             return None
 
-        from app.access import verify_workspace_access
+        from app.access import repeats_machine_token, verify_workspace_access
 
         # db is derived from the workspace's own session inside
         # verify_workspace_access (object_session); pass it explicitly when the
@@ -59,6 +59,14 @@ class AuthMod(GuardMod):
         # verify_workspace_access).
         if verify_workspace_access(workspace, token, authorization, db=db, min_role="member"):
             event.network = str(workspace.id)
+            if event.type == "workspace.message.posted":
+                from app.config import config
+                from app.services.review_handoff import TOKEN_REVIEW_REQUEST
+                event.metadata.pop(TOKEN_REVIEW_REQUEST, None)
+                if (config.THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED and event.source.startswith("human:")
+                        and token and token == workspace.password_hash
+                        and (not authorization or repeats_machine_token(token, authorization))):
+                    event.metadata[TOKEN_REVIEW_REQUEST] = True
             return event
 
         logger.warning("auth: rejected unauthorized/insufficient-role event for workspace %s", workspace.id)

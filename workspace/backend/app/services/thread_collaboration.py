@@ -35,11 +35,8 @@ def instruction_blocks(db, workspace_id, channel_name, targets):
     for agent in targets:
         setting = values.get(agent) or {}
         text = str(setting.get('instructions') or '').strip()
-        review_after = setting.get('review_after')
-        if review_after:
-            text += f'\nReview outputs from {review_after}. Report findings and required corrections in this thread.'
-        if text.strip():
-            result[agent] = text.strip()
+        if text:
+            result[agent] = text
     return result
 
 
