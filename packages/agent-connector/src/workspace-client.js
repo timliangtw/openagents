@@ -778,6 +778,13 @@ class WorkspaceClient {
     }
   }
 
+  async getThreadAgentRuntime(workspaceId, channelName, agentName, token) {
+    const query = new URLSearchParams({ network: workspaceId });
+    const route = `/v1/channels/${encodeURIComponent(channelName)}/agents/${encodeURIComponent(agentName)}/runtime-settings?${query}`;
+    const response = await this._get(route, this._wsHeaders(token));
+    return response.data || response;
+  }
+
   /**
    * Update session/channel info via PATCH /v1/workspaces/{id}/channels/{name}.
    */

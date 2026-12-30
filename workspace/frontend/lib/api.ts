@@ -9,6 +9,7 @@ import type { ArtifactReference, ThreadArtifactSetting } from './thread-artifact
 import type { VoiceResult, VoiceScreen } from './voice/types';
 import type {
   AgentCatalogDetail,
+  ThreadAgentRuntimeSettings,
   PublicShareKind,
   PublicShareState,
   AgentCatalogEntry,
@@ -2765,6 +2766,17 @@ class WorkspaceApi {
   async getChannelParticipants(channel: string): Promise<ChannelParticipants> {
     const params = new URLSearchParams({ network: this.requireWorkspace() });
     return this.request<ChannelParticipants>(`/v1/channels/${encodeURIComponent(channel)}/participants?${params}`);
+  }
+
+  async updateThreadAgentRuntime(
+    channel: string,
+    agent: string,
+    settings: ThreadAgentRuntimeSettings,
+  ): Promise<ThreadAgentRuntimeSettings> {
+    return this.request(`/v1/channels/${encodeURIComponent(channel)}/agents/${encodeURIComponent(agent)}/runtime-settings`, {
+      method: 'PUT',
+      body: JSON.stringify({ network: this.requireWorkspace(), ...settings }),
+    });
   }
 
   /** Invite a teammate into a thread. A non-member gets an invite link back

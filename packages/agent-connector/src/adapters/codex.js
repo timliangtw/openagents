@@ -907,7 +907,9 @@ class CodexAdapter extends BaseAdapter {
     if (this._useCliMode) {
       // Another agent's message, not a workflow step handed on to this one.
       const fromAgent = msg.senderType === 'agent' && !this._isWorkflowHandoff(msg);
-      await this._handleViaSubprocess(content, msgChannel, attachments, { fromAgent, msg });
+      const runtime = await this._threadAgentRuntime(msgChannel);
+      if (!runtime) return;
+      await this._handleViaSubprocess(content, msgChannel, attachments, { fromAgent, msg, runtime });
     } else if (this._directMode) {
       await this._handleViaDirectApi(content, msgChannel, attachments);
     } else {
@@ -925,7 +927,7 @@ class CodexAdapter extends BaseAdapter {
     return workspaceModel || String(this._directModel || '').trim();
   }
 
-  async _handleViaSubprocess(content, msgChannel, attachments = [], { fromAgent = false, msg = null } = {}) {
+  async _handleViaSubprocess(content, msgChannel, attachments = [], { fromAgent = false, msg = null, runtime = {} } = {}) {
     // A missing cwd fails the spawn itself, and Node blames the shell for it
     // ("spawn C:\Windows\system32\cmd.exe ENOENT"), which names nothing the
     // user can fix. A configured folder that was never made (or was cleaned
@@ -941,7 +943,9 @@ class CodexAdapter extends BaseAdapter {
     const env = { ...(this.agentEnv || process.env) };
     // No model chosen: Codex's own default, unless the account's plan already
     // refused that once and a model it does list was picked instead.
-    let effectiveModel = this._effectiveModel() || this._planFallbackModel || '';
+    const selectedModel = runtime.model || this._effectiveModel();
+    const effort = runtime.effort || this.workspaceEffort;
+    let effectiveModel = selectedModel || this._planFallbackModel || '';
     let planRetried = false;
 
     // Set model via env if configured
@@ -967,7 +971,7 @@ class CodexAdapter extends BaseAdapter {
         agentName: this.agentName,
         channelName: msgChannel,
         mode: this._mode,
-        model: this.modelLabel(),
+        model: effectiveModel || this.modelLabel(),
         reference: sendReference ? reference : '',
       });
       const request = held ? content : BaseAdapter.withFullThreadHistory(content, msg);
@@ -1009,7 +1013,7 @@ class CodexAdapter extends BaseAdapter {
           '-c', `model_providers.openagents.env_key=${q('OPENAI_API_KEY')}`,
           '-c', `model_providers.openagents.wire_api=${q('responses')}`,
         );
-        if (this._customProvider.reasoningEffort && !this.workspaceEffort) {
+        if (this._customProvider.reasoningEffort && !effort) {
           cmd.push('-c', `model_reasoning_effort=${q(this._customProvider.reasoningEffort)}`);
         }
       }
@@ -1022,8 +1026,8 @@ class CodexAdapter extends BaseAdapter {
 
       // Workspace-picked effort (agent profile panel). After the provider and
       // guest args, so it wins over an effort either of them carries.
-      if (this.workspaceEffort) {
-        cmd.push('-c', `model_reasoning_effort=${JSON.stringify(this.workspaceEffort)}`);
+      if (effort) {
+        cmd.push('-c', `model_reasoning_effort=${JSON.stringify(effort)}`);
       }
 
       // Working directory
@@ -1096,6 +1100,7 @@ class CodexAdapter extends BaseAdapter {
         if (result.responseText) {
           await this.sendResponse(msgChannel, result.responseText, {
             statusKind: CodexAdapter._endedEarly(result) ? 'error' : 'completed',
+            model: effectiveModel || undefined,
             usage: replyUsage,
           });
           // A run that said something and then died (turn.failed, non-zero
@@ -1130,7 +1135,7 @@ class CodexAdapter extends BaseAdapter {
           }
           await this._sendBrokenInstall(msgChannel, result);
           return;
-        } else if (!planRetried && !this._effectiveModel() && !this._customProvider
+        } else if (!planRetried && !selectedModel && !this._customProvider
           && codexPlanRefusedModel(`${result.errorMessage || ''}\n${result.stderr || ''}`)) {
           // No model was chosen, so Codex ran its default, and the ChatGPT
           // plan refused it ("The 'gpt-6.1-sol' model is not supported when

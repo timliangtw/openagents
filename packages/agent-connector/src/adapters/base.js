@@ -196,6 +196,21 @@ function cleanEffort(value) {
 }
 
 class BaseAdapter {
+  async _threadAgentRuntime(channelName) {
+    if (process.env.OPENAGENTS_CHANNEL_RUNTIME_SETTINGS !== '1' || !channelName || channelName.startsWith('dm:')) {
+      return {};
+    }
+    try {
+      const settings = await this.client.getThreadAgentRuntime(this.workspaceId, channelName, this.agentName, this.token);
+      return { model: settings.model || null, effort: cleanEffort(settings.reasoning_effort) };
+    } catch (error) {
+      if (error.status === 404) return {};
+      this._log(`Could not load model settings for ${channelName}: ${error.message}`, 'warn');
+      await this.sendError(channelName, 'Could not load this channel’s model settings. Please retry.');
+      return null;
+    }
+  }
+
   get _channelProcesses() {
     return this.__channelProcesses;
   }

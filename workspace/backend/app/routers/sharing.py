@@ -37,7 +37,7 @@ import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
 from pydantic import BaseModel
@@ -72,6 +72,7 @@ from app.routers.network import (
 from app.services.notify import notify
 from app.services.access_model import (
     agent_usable_by,
+    can_manage_thread_settings,
     create_grant,
     legacy_agent_visibility,
     normalize_visibility,
@@ -115,6 +116,12 @@ class AgentRequestCreate(BaseModel):
     network: str
     content: str
     title: Optional[str] = None
+
+
+class ThreadAgentRuntimeUpdate(BaseModel):
+    network: str
+    model: str | None
+    reasoning_effort: Literal["low", "medium", "high"] | None
 
 
 # ---------------------------------------------------------------------------
@@ -356,8 +363,11 @@ def list_participants(
     from app.services.personal_assistant import is_yumi, is_personal_channel
     personal = is_personal_channel(db, ch)
     builtin_yumi = is_yumi(db, ctx.wid, "yumi")
-    agent_names = [p.agent_name for p in (ch.participants or [])
-                   if p.agent_name != "__no_response__" and (personal or not builtin_yumi or p.agent_name != "yumi")]
+    agent_participants = {
+        p.agent_name: p for p in ch.participants
+        if p.agent_name != "__no_response__" and (personal or not builtin_yumi or p.agent_name != "yumi")
+    }
+    agent_names = list(agent_participants)
     members = {}
     if agent_names:
         members = {
@@ -384,6 +394,7 @@ def list_participants(
             "usable_by": usable.get(name),
             "owner_display_name": owner_names.get(_norm(m.owner_email)) if m else None,
             "request_access": request_access(db, ctx.wid, ch, m, ctx.viewer.email),
+            "runtime_settings": _runtime_settings(agent_participants[name]),
             "can_request_sharing": bool(m and m.status != "removed" and ctx.viewer.kind == "human"
                 and ctx.viewer.email in people and _norm(m.owner_email) in people
                 and _norm(m.owner_email) != ctx.viewer.email and not ch.service_id),
@@ -392,7 +403,6 @@ def list_participants(
         })
 
     from app.models import ChannelAgentSharing
-    from app.services.access_model import can_manage_thread_settings
     participant = bool(ctx.viewer.email and ctx.viewer.email in channel_participant_emails(db, ch))
     manage = can_manage_thread_settings(db, ctx.viewer, ch)
     own_agents = [a for a in agents if ctx.viewer.email and _norm(a["owner_email"]) == ctx.viewer.email]
@@ -420,6 +430,82 @@ def list_participants(
         "humans": humans,
         "agents": agents,
     })
+
+
+def _runtime_settings(participant: ChannelMember | None) -> dict:
+    return {
+        "model": participant.runtime_model if participant else None,
+        "reasoning_effort": participant.runtime_effort if participant else None,
+    }
+
+
+@router.get("/channels/{channel}/agents/{agent}/runtime-settings")
+def get_thread_agent_runtime(
+    channel: str,
+    agent: str,
+    network: str = Query(...),
+    db: Session = Depends(get_db),
+    x_workspace_token: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+):
+    ctx, err = _load(db, network, x_workspace_token, authorization)
+    if err:
+        return err
+    ch = _get_channel(db, ctx, channel)
+    if ch is None:
+        return json_response(ResponseCode.NOT_FOUND, "Thread not found")
+    if not can_view_channel(db, ctx.wid, ctx.viewer, ch):
+        return json_response(ResponseCode.FORBIDDEN, "No access to this thread")
+    return success_response(_runtime_settings(db.get(ChannelMember, (ch.id, agent))))
+
+
+@router.put("/channels/{channel}/agents/{agent}/runtime-settings")
+def update_thread_agent_runtime(
+    channel: str,
+    agent: str,
+    body: ThreadAgentRuntimeUpdate,
+    db: Session = Depends(get_db),
+    x_workspace_token: Optional[str] = Header(None),
+    authorization: Optional[str] = Header(None),
+):
+    from app.services.agent_registry import get_agent
+    from app.services.personal_assistant import is_personal_channel
+
+    ctx, err = _load(db, body.network, x_workspace_token, authorization)
+    if err:
+        return err
+    ch = _get_channel(db, ctx, channel)
+    if ch is None:
+        return json_response(ResponseCode.NOT_FOUND, "Thread not found")
+    if (not can_manage_thread_settings(db, ctx.viewer, ch)
+            or is_personal_channel(db, ch)):
+        return json_response(ResponseCode.FORBIDDEN, "Only the thread owner or an admin may change these settings")
+    member = _get_agent(db, ctx, agent)
+    participant = db.get(ChannelMember, (ch.id, agent))
+    if not member or not participant:
+        return json_response(ResponseCode.NOT_FOUND, "Agent is not in this thread")
+    if not can_use_agent(db, ctx.wid, ctx.viewer, member):
+        return json_response(ResponseCode.FORBIDDEN, "No access to this agent")
+    if member.agent_type not in ("claude", "codex"):
+        return json_response(ResponseCode.BAD_REQUEST, "This agent does not support thread model settings")
+
+    models = {
+        item["id"]: item.get("efforts", [])
+        for item in (get_agent(member.agent_type) or {}).get("models", [])
+        if item.get("category", "chat") == "chat"
+    }
+    if body.model is not None and body.model not in models:
+        return json_response(ResponseCode.BAD_REQUEST, "Select a model from this agent's catalog")
+    if body.reasoning_effort:
+        selected = body.model or member.model
+        supported = [models.get(selected, [])] if selected else list(models.values())
+        if not supported or any(body.reasoning_effort not in levels for levels in supported):
+            return json_response(ResponseCode.BAD_REQUEST, "Select a supported reasoning effort for this model")
+
+    participant.runtime_model = body.model
+    participant.runtime_effort = body.reasoning_effort
+    db.commit()
+    return success_response(_runtime_settings(participant))
 
 
 @router.post("/channels/{channel}/participants")

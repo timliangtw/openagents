@@ -62,7 +62,10 @@ def _resolve_models(models) -> list[dict]:
         out = []
         for m in models:
             if isinstance(m, dict) and m.get("id"):
-                out.append({"id": m["id"], "label": m.get("label", m["id"]), "category": m.get("category", "chat")})
+                entry = {"id": m["id"], "label": m.get("label", m["id"]), "category": m.get("category", "chat")}
+                if isinstance(m.get("efforts"), list):
+                    entry["efforts"] = m["efforts"]
+                out.append(entry)
             elif isinstance(m, str):
                 out.append({"id": m, "label": m, "category": "chat"})
         return out

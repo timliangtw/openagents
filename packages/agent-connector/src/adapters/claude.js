@@ -576,7 +576,7 @@ class ClaudeAdapter extends BaseAdapter {
     return true;
   }
 
-  _buildClaudeCmd(prompt, channelName, { skipResume = false, browserEnabled = false, glossary = null } = {}) {
+  _buildClaudeCmd(prompt, channelName, { skipResume = false, browserEnabled = false, glossary = null, runtime = {} } = {}) {
     const claudeBin = this._findClaudeBinary();
     if (!claudeBin) {
       throw new Error('claude CLI not found. Install with: curl -fsSL https://claude.ai/install.sh | bash');
@@ -589,12 +589,14 @@ class ClaudeAdapter extends BaseAdapter {
     // A guest's turn reads and proposes like plan mode, under the guest tool
     // policy below (no shell, no writes), whatever mode the owner set.
     const runMode = this._effectiveMode(channelName);
+    const model = runtime.model || this.workspaceModel;
+    const effort = runtime.effort || this.workspaceEffort;
     const systemPrompt = '\n' + buildClaudeSystemPrompt({
       agentName: this.agentName,
       workspaceId: this.workspaceId,
       channelName,
       mode: runMode === 'guest' ? 'plan' : runMode,
-      model: this.modelLabel(),
+      model: model || this.modelLabel(),
       browserEnabled,
       toolMode: this.toolMode,
       glossary,
@@ -610,11 +612,11 @@ class ClaudeAdapter extends BaseAdapter {
 
     cmd.push('--append-system-prompt', systemPrompt);
     // Workspace-picked model (agent profile panel). Absent = CLI's own default.
-    if (this.workspaceModel) {
-      cmd.push('--model', this.workspaceModel);
+    if (model) {
+      cmd.push('--model', model);
     }
-    if (this.workspaceEffort) {
-      cmd.push('--effort', this.workspaceEffort);
+    if (effort) {
+      cmd.push('--effort', effort);
     }
     const disallowedTools = ['AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'];
     if (runMode === 'guest') {
@@ -1718,6 +1720,12 @@ class ClaudeAdapter extends BaseAdapter {
     const sender = msg.senderName || msg.senderType || 'user';
     this._log(`Processing message from ${sender} in ${msgChannel}: ${content.slice(0, 80)}...`);
 
+    const override = await this._threadAgentRuntime(msgChannel);
+    if (!override) return;
+    const runtime = {
+      model: override.model || this.workspaceModel || null,
+      effort: override.effort || this.workspaceEffort || null,
+    };
     const [glossary, initialBrowserEnabled] = await Promise.all([
       this._fetchGlossary(msgChannel),
       this._persistentProcs[msgChannel]?.alive ? undefined : this.getBrowserEnabled(),
@@ -1750,8 +1758,8 @@ class ClaudeAdapter extends BaseAdapter {
       // read-only plan process serving execute requests.
       const modeStale = existingPP.spawnMode !== this._effectiveMode(msgChannel);
       const pinnedStale = pinnedHash !== null && existingPP.pinnedHash !== pinnedHash;
-      const modelStale = (existingPP.spawnModel || null) !== (this.workspaceModel || null);
-      const effortStale = (existingPP.spawnEffort || null) !== (this.workspaceEffort || null);
+      const modelStale = (existingPP.spawnModel || null) !== runtime.model;
+      const effortStale = (existingPP.spawnEffort || null) !== runtime.effort;
       if (modeStale || modelStale || effortStale) {
         // Kill it and fall through to a fresh spawn: --resume keeps the
         // conversation (it lives in the CLI transcript), while the new spawn
@@ -1759,8 +1767,8 @@ class ClaudeAdapter extends BaseAdapter {
         this._log(modeStale
           ? `Mode changed to ${this._effectiveMode(msgChannel)} for ${msgChannel} — respawning with resume`
           : modelStale
-            ? `Model changed to ${this.workspaceModel || '(default)'} for ${msgChannel} — respawning with resume`
-            : `Reasoning effort changed to ${this.workspaceEffort || '(default)'} for ${msgChannel} — respawning with resume`);
+            ? `Model changed to ${runtime.model || '(default)'} for ${msgChannel} — respawning with resume`
+            : `Reasoning effort changed to ${runtime.effort || '(default)'} for ${msgChannel} — respawning with resume`);
         await this._killPersistentProc(msgChannel);
       } else {
         // A pinned-knowledge change no longer restarts the process. The
@@ -1859,6 +1867,7 @@ class ClaudeAdapter extends BaseAdapter {
           skipResume: attempt > 0,
           browserEnabled,
           glossary: glossaryOpt,
+          runtime,
         });
         cmd = built.cmd;
         mcpConfigFile = built.mcpConfigFile;
@@ -1881,8 +1890,8 @@ class ClaudeAdapter extends BaseAdapter {
           { entryId: glossaryOpt && glossaryOpt.entryId, content: glossaryOpt && glossaryOpt.content },
         ]);
         pp.spawnMode = this._effectiveMode(msgChannel);
-        pp.spawnModel = this.workspaceModel || null;
-        pp.spawnEffort = this.workspaceEffort || null;
+        pp.spawnModel = runtime.model;
+        pp.spawnEffort = runtime.effort;
         const resumed = attempt === 0 && (!!this._channelSessions[msgChannel] || !!forkSourceId);
         this._log(`Spawned persistent process for ${msgChannel} (attempt ${attempt + 1})`);
 

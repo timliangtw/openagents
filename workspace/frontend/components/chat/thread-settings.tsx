@@ -27,6 +27,7 @@ import { useThreadAccess } from '@/hooks/use-thread-access';
 import { WithTooltip } from '@/components/ui/with-tooltip';
 import { destructiveIconClass } from '@/lib/destructive-icon';
 import { ThreadIconButton } from './thread-icon-picker';
+import { ThreadAgentRuntime } from './thread-agent-runtime';
 
 
 function ParticipantList({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
@@ -50,7 +51,7 @@ export function ThreadSettings({ session }: { session: WorkspaceSession }) {
   const [busy, setBusy] = useState(false);
   // Which picker the "+ Add" beside a list heading opened, if any.
   const [addKind, setAddKind] = useState<'human' | 'agent' | null>(null);
-  const { refreshAgents, currentUser, workspace } = useWorkspace();
+  const { agents, refreshAgents, currentUser, workspace } = useWorkspace();
   const { muted, setMuted } = useMutedThreads(workspace?.workspaceId || '', currentUser.id);
   const owner = participants?.owner_email || threadOwnerEmail(session);
   const ownerPerson = participants?.humans.find(person => person.email.toLowerCase() === owner?.toLowerCase());
@@ -234,6 +235,34 @@ export function ThreadSettings({ session }: { session: WorkspaceSession }) {
                       {manage && <ItemActions><Button variant="ghost" size="icon-sm" className={destructiveIconClass} disabled={busy} aria-label={t('threadSettings.remove', { name: agent.display_name || agent.agent_name })} onClick={() => void remove('agent', agent.agent_name)}><X /></Button></ItemActions>}
                     </Item>)}
                   </ParticipantList>
+                  {manage && participants.agents.some(agent => agent.runtime_settings
+                    && agents.some(profile => profile.agentName === agent.agent_name
+                      && (profile.agentType === 'claude' || profile.agentType === 'codex'))) && <>
+                    <FieldSeparator />
+                    <Field>
+                      <FieldTitle>{t('threadSettings.runtimeTitle')}</FieldTitle>
+                      <FieldDescription>{t('threadSettings.runtimeHint')}</FieldDescription>
+                    </Field>
+                    {participants.agents.map(agent => {
+                      const profile = agents.find(candidate => candidate.agentName === agent.agent_name);
+                      const type = profile?.agentType;
+                      const settings = agent.runtime_settings;
+                      if (!settings || (type !== 'claude' && type !== 'codex')) return null;
+                      const label = agent.display_name || agent.agent_name;
+                      return (
+                        <Field key={agent.agent_name}>
+                          <FieldTitle>{label}</FieldTitle>
+                          <ThreadAgentRuntime key={JSON.stringify(settings)} channel={session.sessionId}
+                            name={agent.agent_name} label={label} type={type} agentModel={profile?.model}
+                            settings={settings} onSaved={runtime_settings => setParticipants(previous => previous && ({
+                              ...previous,
+                              agents: previous.agents.map(item => item.agent_name === agent.agent_name
+                                ? { ...item, runtime_settings } : item),
+                            }))} />
+                        </Field>
+                      );
+                    })}
+                  </>}
                 </>}
             </FieldGroup>
           </DialogBody>

@@ -1416,13 +1416,18 @@ export function collabChannelFields(ch: NetworkChannel): Pick<WorkspaceSession, 
   };
 }
 
+export interface ThreadAgentRuntimeSettings {
+  model: string | null;
+  reasoning_effort: 'low' | 'medium' | 'high' | null;
+}
+
 /** GET /v1/channels/{channel}/participants */
 export interface ChannelParticipants {
   channel: string;
   visibility: ChannelVisibility;
   director_email: string | null;
   humans: { email: string; display_name: string | null; joined_at: string | null }[];
-  agents: { agent_name: string; display_name: string | null; owner_email: string | null; owner_display_name?: string | null; visibility: AgentVisibility; request_access?: 'yes' | 'approval' | 'no'; can_request_sharing?: boolean; sharing_requested?: boolean; thread_access_requested?: boolean }[];
+  agents: { agent_name: string; display_name: string | null; owner_email: string | null; owner_display_name?: string | null; visibility: AgentVisibility; request_access?: 'yes' | 'approval' | 'no'; can_request_sharing?: boolean; sharing_requested?: boolean; thread_access_requested?: boolean; runtime_settings?: ThreadAgentRuntimeSettings }[];
 }
 
 /** POST /v1/channels/{channel}/participants — either joined right away or

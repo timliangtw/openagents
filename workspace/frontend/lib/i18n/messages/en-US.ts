@@ -539,6 +539,12 @@ export const messages = {
   },
 
   threadSettings: {
+    runtimeTitle: 'Models in this channel',
+    runtimeHint: 'These settings apply to each agent’s next reply in this channel.',
+    runtimeDefault: 'Use agent default',
+    runtimeModelsUnavailable: 'Could not load the model catalog. Reopen settings to retry.',
+    runtimeSaved: 'Channel model settings saved.',
+    runtimeSaveFailed: 'Could not save the channel model settings.',
     mute: 'Mute this thread',
     muteHint: 'For you only: no unread count, sound or phone notification for new activity here. A mention of you still comes through.',
     icon: 'Thread icon',

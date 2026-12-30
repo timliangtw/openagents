@@ -531,6 +531,12 @@ export const messages: Messages = {
   },
 
   threadSettings: {
+    runtimeTitle: '此会话使用的模型',
+    runtimeHint: '每个智能体在此会话中的下一次回复将使用这里的设置。',
+    runtimeDefault: '使用智能体默认值',
+    runtimeModelsUnavailable: '无法加载模型列表，请重新打开设置后重试。',
+    runtimeSaved: '已保存此会话的模型设置。',
+    runtimeSaveFailed: '无法保存此会话的模型设置。',
     mute: '将此会话静音',
     muteHint: '仅对你生效：这里有新动态时不显示未读数、不响提示音、不发手机通知。有人提到你时仍会提醒。',
     icon: '会话图标',

@@ -303,6 +303,8 @@ class ChannelMember(Base):
 
     channel_id = Column(UUID(as_uuid=False), ForeignKey("channels.id", ondelete="CASCADE"), nullable=False)
     agent_name = Column(Text, nullable=False)
+    runtime_model = Column(Text, nullable=True)
+    runtime_effort = Column(Text, nullable=True)
 
     channel = relationship("Channel", back_populates="participants")
 
