@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Header, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
@@ -64,6 +64,15 @@ class RemoveRequest(BaseModel):
     agent_name: str
     network: str
 
+class UsageWindow(BaseModel):
+    minutes: int = Field(gt=0)
+    used_percent: float = Field(ge=0, le=100)
+    resets_at: Optional[int] = None  # Unix seconds
+
+class UsageLimits(BaseModel):
+    checked_at: int  # Unix seconds
+    windows: List[UsageWindow] = Field(max_length=8)
+
 class HeartbeatRequest(BaseModel):
     agent_name: str
     network: str
@@ -73,6 +82,7 @@ class HeartbeatRequest(BaseModel):
     presence_state: Optional[str] = None       # "idle" | "working"
     busy_channels: Optional[List[str]] = None  # channels with a run in progress
     queue_depth: Optional[int] = None          # queued messages across channels
+    usage_limits: Optional[UsageLimits] = None  # plan usage of the CLI's account
 
 class ComposingRequest(BaseModel):
     network: str
@@ -423,6 +433,7 @@ def heartbeat(
             **({"presence_state": body.presence_state} if body.presence_state is not None else {}),
             **({"busy_channels": body.busy_channels} if body.busy_channels is not None else {}),
             **({"queue_depth": body.queue_depth} if body.queue_depth is not None else {}),
+            **({"usage_limits": body.usage_limits.model_dump()} if body.usage_limits is not None else {}),
         },
     )
 
@@ -595,6 +606,7 @@ def discover(
             "presence_state": m.presence_state,
             "busy_channels": m.busy_channels or [],
             "queue_depth": m.queue_depth or 0,
+            "usage_limits": m.usage_limits if viewer.machine or viewer.email == m.owner_email else None,
             # "online" / "offline" for the device this agent runs on; None when
             # the agent has no node (cloud agents, manual-token joins).
             **agent_runtime_fields(m, runtime_by_id, viewer),

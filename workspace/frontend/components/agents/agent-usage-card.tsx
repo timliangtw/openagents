@@ -2,8 +2,8 @@
 /**
  * The agent profile's usage: what this workspace recorded of the agent's work
  * (replies and threads over 7 and 30 days, with when it was counted), and its
- * provider quota — which no agent reports to the workspace, so it reads "Not
- * provided", with a link to the provider's own usage page where one is known.
+ * provider quota — read from the CLI where it reports one, otherwise "Not
+ * provided" — with a link to the provider's own usage page where one is known.
  * Zero is a count; "not provided" is unknown. They never share a look.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,6 +14,7 @@ import { useAgentHealth, type AgentHealth } from '@/lib/agent-health-store';
 import { workspaceApi, type AgentUsage } from '@/lib/api';
 import { useFormatters, useT } from '@/lib/i18n';
 import type { WorkspaceAgent } from '@/lib/types';
+import { AgentUsageWindows } from '@/components/chat/agent-usage-strip';
 
 /**
  * The provider's page for the account an agent runs on, when that is certain:
@@ -92,10 +93,12 @@ export function AgentUsageCard({ agent }: { agent: WorkspaceAgent }) {
 
       <div className="space-y-1">
         <p className="text-xs font-medium text-foreground/80">{t('agentUsage.quota')}</p>
-        <p className="text-xs text-muted-foreground">
-          <span className="font-medium text-foreground/70">{t('agentUsage.notProvided')}</span>
-          {' · '}{t('agentUsage.quotaHint')}
-        </p>
+        {agent.usageLimits?.windows.length ? <AgentUsageWindows agent={agent} /> : (
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium text-foreground/70">{t('agentUsage.notProvided')}</span>
+            {' · '}{t('agentUsage.quotaHint')}
+          </p>
+        )}
         {link && (
           <Button variant="link" size="xs" className="h-auto px-0" asChild>
             <a href={link.url} target="_blank" rel="noreferrer">

@@ -198,6 +198,8 @@ class WorkspaceMember(Base):
     presence_state = Column(Text, nullable=True)             # idle | working | NULL
     busy_channels = Column(JSONB, nullable=True)             # [channel_name, ...]
     queue_depth = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    # {checked_at, windows: [{minutes, used_percent, resets_at}]} of the account the CLI is signed in to.
+    usage_limits = Column(JSONB, nullable=True)
 
     workspace = relationship("Workspace", back_populates="members")
 

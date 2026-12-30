@@ -9,6 +9,7 @@ import { YumiGuide } from './yumi-guide';
 import { ChatInput } from './chat-input';
 import { ReplyCitation, citationFor } from './reply-citation';
 import { ThreadStatusBar } from './thread-status-bar';
+import { AgentUsageStrip } from './agent-usage-strip';
 import { ThreadRunStrip } from './thread-run-strip';
 import { useWorkspace } from '@/lib/workspace-context';
 import { useMessagePolling } from '@/hooks/use-polling';
@@ -241,6 +242,7 @@ export function ChatView() {
               </details>
             )}
             {replyTarget && <ReplyCitation citation={citationFor(replyTarget)} onCancel={() => setReplyTargets(previous => ({ ...previous, [currentSessionId]: undefined }))} />}
+            <AgentUsageStrip agents={agents} participants={isDM ? (dmCounterpart ? [normalizeAgentAddress(dmCounterpart)] : []) : participants} />
             <ChatInput conversationId={currentSessionId}
               onSend={handleSend}
               agents={agents}

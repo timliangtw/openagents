@@ -13,6 +13,9 @@ import { humanMentionDisplay, editHumanMentionDraft, updateHumanMentionDraft } f
 import { ComposerAddMenu } from './composer-add-menu';
 import { ComposerAttachments } from './composer-attachments';
 import { ComposerMentionMenu } from './composer-mention-menu';
+import { ComposerModelMenu } from './composer-model-menu';
+import { useModelCommand } from './use-model-command';
+import { isModelCommand } from '@/lib/model-command';
 import { pasteLongTextAsFile } from './composer-long-text';
 import { subscribeComposerAttach } from './composer-prefill';
 import { FILE_ACCEPT, useComposerFiles, type PendingFile } from './use-composer-files';
@@ -74,6 +77,10 @@ export function ChatInput({ conversationId, onSend, disabled, className, agents 
   const activeMention = mentionIndex < 0 ? Math.max(0, exactIndex)
     : Math.max(0, Math.min(mentionIndex, mentionItems.length - 1));
   const displayMessage = humanMentionDisplay(message, mentionPeople).text;
+  const modelCommand = useModelCommand({
+    conversationId, message, agents,
+    setDraft: (next) => { setMessage(next); onDraftChange?.(next); setShowMentions(false); },
+  });
 
   // Sync message state when draft prop changes (thread switch). Note: the draft
   // is controlled and round-trips on every keystroke, so this must NOT reset the
@@ -167,6 +174,7 @@ export function ChatInput({ conversationId, onSend, disabled, className, agents 
     const trimmed = message.trim();
     if (!trimmed && files.pendingFiles.length === 0) return;
     if (disabled) return;
+    if (modelCommand.active) { modelCommand.submit(); return; }
     const mentioned = extractMentionedAgents(trimmed, agentNames);
     const mentionedHumans = extractMentionedHumans(trimmed, mentions.participantEmails, mentions.selfEmail);
     onSend(trimmed, mentioned, files.pendingFiles, mentionedHumans);
@@ -216,6 +224,8 @@ export function ChatInput({ conversationId, onSend, disabled, className, agents 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     // Ignore Enter during IME composition (Chinese, Japanese, Korean input)
     if (e.nativeEvent.isComposing || e.key === 'Process') return;
+
+    if (modelCommand.onKey(e)) return;
 
     if (showMentions && mentionItems.length > 0) {
       if (e.key === 'ArrowDown') {
@@ -270,7 +280,7 @@ export function ChatInput({ conversationId, onSend, disabled, className, agents 
     // [^\s@] (not \w) so typing a display name like "@小明" keeps the
     // picker open while filtering; the inserted mention is still ASCII.
     const atMatch = textBefore.match(/@([^\s@]*)$/);
-    if (atMatch && canMention) {
+    if (atMatch && canMention && !isModelCommand(value)) {
       setMentionFilter(atMatch[1]);
       setMentionIndex(-1);
       setShowMentions(true);
@@ -283,7 +293,8 @@ export function ChatInput({ conversationId, onSend, disabled, className, agents 
 
   return (
     <div className={cn('relative', className)} data-tour="composer" {...files.dragHandlers}>
-      {showMentions && mentionItems.length > 0 && (
+      {modelCommand.active && <ComposerModelMenu command={modelCommand} />}
+      {!modelCommand.active && showMentions && mentionItems.length > 0 && (
         <ComposerMentionMenu
           offerAll={mentions.offerAll}
           people={mentions.filteredPeople}

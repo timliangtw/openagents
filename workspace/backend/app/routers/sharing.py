@@ -37,7 +37,7 @@ import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Iterable, List, Literal, Optional
+from typing import Dict, Iterable, List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
 from pydantic import BaseModel
@@ -121,7 +121,7 @@ class AgentRequestCreate(BaseModel):
 class ThreadAgentRuntimeUpdate(BaseModel):
     network: str
     model: str | None
-    reasoning_effort: Literal["low", "medium", "high"] | None
+    reasoning_effort: str | None
 
 
 # ---------------------------------------------------------------------------
@@ -524,7 +524,7 @@ def update_thread_agent_runtime(
         return json_response(ResponseCode.BAD_REQUEST, "Select a model from this agent's catalog")
     if body.reasoning_effort:
         selected = body.model or member.model
-        supported = [models.get(selected, [])] if selected else list(models.values())
+        supported = [models.get(selected, [])] if selected else [levels for levels in models.values() if levels]
         if not supported or any(body.reasoning_effort not in levels for levels in supported):
             return json_response(ResponseCode.BAD_REQUEST, "Select a supported reasoning effort for this model")
 

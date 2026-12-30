@@ -1,4 +1,21 @@
 import type { AgentCatalogModel } from './types';
+import type { TranslateFn } from './i18n';
+
+const EFFORT_KEYS = {
+  minimal: 'agents.effortMinimal',
+  low: 'agents.effortLow',
+  medium: 'agents.effortMedium',
+  high: 'agents.effortHigh',
+  xhigh: 'agents.effortXhigh',
+  max: 'agents.effortMax',
+  ultra: 'agents.effortUltra',
+  persistent: 'agents.effortPersistent',
+} as const;
+
+/** An effort level's name; one the workspace has not heard of yet is shown as the CLI spells it. */
+export function effortLabel(t: TranslateFn, level: string): string {
+  return level in EFFORT_KEYS ? t(EFFORT_KEYS[level as keyof typeof EFFORT_KEYS]) : level;
+}
 
 /**
  * The reasoning effort levels to offer for `modelId`, from what the agent's

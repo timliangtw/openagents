@@ -296,6 +296,7 @@ class WorkspaceClient {
       if (presence.presence_state !== undefined) body.presence_state = presence.presence_state;
       if (Array.isArray(presence.busy_channels)) body.busy_channels = presence.busy_channels;
       if (Number.isFinite(presence.queue_depth)) body.queue_depth = presence.queue_depth;
+      if (presence.usage_limits) body.usage_limits = presence.usage_limits;
     }
     const data = await this._post('/v1/heartbeat', body, this._wsHeaders(token));
     return data.data || data;

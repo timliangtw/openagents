@@ -61,6 +61,7 @@ const DEFAULT_ENDPOINT = 'https://workspace-endpoint.openagents.org';
 // A busy↔idle flip is sent as an immediate heartbeat (debounced) so the
 // workspace shows "working" without waiting for the 30s tick.
 const PRESENCE_HEARTBEAT_DEBOUNCE_MS = 2000;
+const USAGE_LIMITS_REFRESH_MS = 5 * 60 * 1000;
 // Shared-context lookups (v1.1 M4) are cached per channel for this long.
 const SHARED_CONTEXT_TTL_MS = 60 * 1000;
 
@@ -633,6 +634,11 @@ class BaseAdapter {
     await this._skipExistingControlEvents();
     const heartbeatInterval = setInterval(() => this._heartbeat(), 30000);
     const responseInterval = setInterval(() => this._flushResponses(), 10000);
+    let usageInterval = null;
+    if (process.env.OPENAGENTS_USAGE_LIMITS === '1') {
+      void this._refreshUsageLimits();
+      usageInterval = setInterval(() => this._refreshUsageLimits(), USAGE_LIMITS_REFRESH_MS);
+    }
     void this._flushResponses();
     const controlPoller = this._controlPollerLoop();
     const eventStream = this._eventStreamLoop();
@@ -652,6 +658,7 @@ class BaseAdapter {
       this._stopEventStream();
       clearInterval(heartbeatInterval);
       clearInterval(responseInterval);
+      clearInterval(usageInterval);
       if (this._presenceHeartbeatTimer) { clearTimeout(this._presenceHeartbeatTimer); this._presenceHeartbeatTimer = null; }
       try { await controlPoller; } catch {}
       try { await eventStream; } catch {}
@@ -755,7 +762,33 @@ class BaseAdapter {
 
   /** Presence fields for the next heartbeat (see buildPresenceFields). */
   presenceFields() {
-    return buildPresenceFields(this._channelBusy, this._channelQueues);
+    return {
+      ...buildPresenceFields(this._channelBusy, this._channelQueues),
+      ...(this._usageLimits ? { usage_limits: this._usageLimits } : {}),
+    };
+  }
+
+  /** Subscription usage windows from the CLI, or null where it reports none. Overridden per CLI. */
+  async readUsageLimits() {
+    return null;
+  }
+
+  /** Read the usage windows for the next heartbeat. A failed read keeps the last ones, with their age. */
+  async _refreshUsageLimits() {
+    if (this._usageReading) return;
+    this._usageReading = true;
+    try {
+      const windows = await this.readUsageLimits();
+      if (!windows) return;
+      this._usageLimits = { checked_at: Math.floor(Date.now() / 1000), windows };
+      this._usageError = null;
+      this._schedulePresenceHeartbeat();
+    } catch (error) {
+      if (this._usageError !== error.message) this._log(`Could not read usage limits: ${error.message}`, 'warn');
+      this._usageError = error.message;
+    } finally {
+      this._usageReading = false;
+    }
   }
 
   /**

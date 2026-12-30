@@ -505,6 +505,8 @@ def _apply_presence_detail(member, payload: dict) -> None:
             member.queue_depth = max(0, int(depth))
         elif depth is None:
             member.queue_depth = 0
+    if "usage_limits" in payload:
+        member.usage_limits = payload["usage_limits"]
 
 
 async def _handle_channel_create(event: Event, ctx: PipelineContext) -> Optional[Event]:

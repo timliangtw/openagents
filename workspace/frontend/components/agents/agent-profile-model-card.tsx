@@ -1,5 +1,6 @@
 'use client';
 
+import { effortLabel } from '@/lib/reasoning-effort';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,23 +28,11 @@ function ModelSection({ busy, children }: { busy?: boolean; children: ReactNode 
   );
 }
 
-const EFFORT_KEYS = {
-  minimal: 'agents.effortMinimal',
-  low: 'agents.effortLow',
-  medium: 'agents.effortMedium',
-  high: 'agents.effortHigh',
-  xhigh: 'agents.effortXhigh',
-  max: 'agents.effortMax',
-  ultra: 'agents.effortUltra',
-  persistent: 'agents.effortPersistent',
-} as const;
-
 /** Reasoning effort, under the model it belongs to, and what the next reply runs on. */
 function EffortField({ m }: { m: AgentModelOptions }) {
   const t = useT();
   const { currentModel, currentEffort, effortLevels, pickerOptions } = m;
-  // A level the CLI has not heard of yet is shown by its own name.
-  const label = (level: string) => (level in EFFORT_KEYS ? t(EFFORT_KEYS[level as keyof typeof EFFORT_KEYS]) : level);
+  const label = (level: string) => effortLabel(t, level);
   // A saved level the list lacks stays listed, as an unlisted model does.
   const options = currentEffort && !effortLevels.includes(currentEffort)
     ? [currentEffort, ...effortLevels]

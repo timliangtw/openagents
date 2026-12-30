@@ -530,6 +530,23 @@ export const messages: Messages = {
     collapseSidebar: '收起侧边栏',
   },
 
+  modelCommand: {
+    hint: '设置此会话中某个智能体的模型和推理强度',
+    pickAgent: '选择智能体',
+    pickModel: '选择模型',
+    pickEffort: '选择推理强度',
+    current: '当前',
+    noMatch: '没有匹配项。请修改指令，或按 Esc 清除。',
+    loadFailed: '无法加载智能体和模型。请清除指令后重试。',
+    saved: '{agent}：{model} · {effort}，下一次回复生效',
+  },
+  planUsage: {
+    left: '剩余 {percent}%',
+    resetsIn: '{time} 后重置',
+    resetsAt: '重置时间 {time}',
+    checkedAt: '更新于 {time}',
+    reset: '已重置',
+  },
   threadSettings: {
     workingDirectory: '工作目录',
     workingDirectoryBrowse: '浏览',

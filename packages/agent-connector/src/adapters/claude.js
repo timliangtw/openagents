@@ -22,6 +22,7 @@ const { execSync } = require('child_process');
 const { spawn } = require('../wsl');
 
 const BaseAdapter = require('./base');
+const { CLAUDE_USAGE, askCli } = require('../usage-limits');
 const { formatAttachmentsForPrompt, SESSION_DEFAULT_RE, generateSessionTitle, stripCliNoise, CREDIT_EXHAUSTED, REGION_BLOCKED } = require('./utils');
 const { buildClaudeSystemPrompt, buildClaudeSkillMd, buildPinnedSections, workspaceSkillName, buildChannelHeader } = require('./workspace-prompt');
 const { excludeDirFromGit } = require('./git-exclude');
@@ -570,6 +571,18 @@ class ClaudeAdapter extends BaseAdapter {
     this._channelSessions[pp.msgChannel] = sessionId;
     this._rememberSessionDirectory(pp.msgChannel, sessionId);
     this._saveSessions();
+  }
+
+  async readUsageLimits() {
+    const claudeBin = this._findClaudeBinary();
+    if (!claudeBin) return null;
+    const command = this._resolveToNodeCmd(claudeBin) || [claudeBin];
+    return askCli(spawn(command[0], [...command.slice(1), ...CLAUDE_USAGE.args], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env: ClaudeAdapter._buildChildEnv(this.agentEnv || process.env),
+      cwd: this.workingDir,
+      windowsHide: true,
+    }), CLAUDE_USAGE);
   }
 
   /** Guest turns run read-only (see GUEST_ALLOWED_TOOLS). */

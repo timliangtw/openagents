@@ -27,6 +27,7 @@ const https = require('https');
 
 const { whereBinary, whereEvery, resolveManagedNpmBinary } = require('../paths');
 const BaseAdapter = require('./base');
+const { CODEX_USAGE, askCli } = require('../usage-limits');
 const { createCliEventQueue } = require('./cli-event-queue');
 const { diskFullNotice } = require('./run-failure');
 const { pendingImport } = require('../session-imports');
@@ -579,6 +580,20 @@ class CodexAdapter extends BaseAdapter {
     } catch {
       return 'none';
     }
+  }
+
+  async readUsageLimits() {
+    // A relay or API key has no plan windows to report.
+    if (!this._codexBin || this._directBaseUrl || this._directApiKey) return null;
+    const exec = this._resolveExec(this._codexBin);
+    const { argv, windowsVerbatimArguments } = this._spawnArgv(exec, CODEX_USAGE.args);
+    return askCli(spawn(exec.file, argv, {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env: this.agentEnv || process.env,
+      windowsHide: true,
+      shell: exec.shell,
+      windowsVerbatimArguments,
+    }), CODEX_USAGE);
   }
 
   /**

@@ -538,6 +538,23 @@ export const messages = {
     collapseSidebar: 'Collapse sidebar',
   },
 
+  modelCommand: {
+    hint: 'Set the model and effort of an agent in this thread',
+    pickAgent: 'Choose an agent',
+    pickModel: 'Choose a model',
+    pickEffort: 'Choose a reasoning effort',
+    current: 'Current',
+    noMatch: 'No match. Edit the command or press Esc to clear it.',
+    loadFailed: 'Could not load the agents and models. Clear the command and try again.',
+    saved: '{agent}: {model} · {effort}, from its next reply',
+  },
+  planUsage: {
+    left: '{percent}% left',
+    resetsIn: 'resets in {time}',
+    resetsAt: 'Resets {time}',
+    checkedAt: 'Checked {time}',
+    reset: 'has reset',
+  },
   threadSettings: {
     workingDirectory: 'Working directory',
     workingDirectoryBrowse: 'Browse',

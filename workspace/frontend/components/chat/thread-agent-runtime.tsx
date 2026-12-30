@@ -6,14 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { workspaceApi } from '@/lib/api';
 import { useT } from '@/lib/i18n';
-import { effortLevelsFor } from '@/lib/reasoning-effort';
+import { effortLabel, effortLevelsFor } from '@/lib/reasoning-effort';
 import type { AgentCatalogModel, ThreadAgentRuntimeSettings } from '@/lib/types';
-
-const EFFORTS = [
-  ['low', 'agents.effortLow'],
-  ['medium', 'agents.effortMedium'],
-  ['high', 'agents.effortHigh'],
-] as const;
 
 const selectClass = 'h-8 w-full rounded-md border bg-background px-2 text-sm disabled:opacity-60';
 
@@ -31,7 +25,7 @@ export function ThreadAgentRuntime({ channel, name, label, type, agentModel, set
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [model, setModel] = useState(settings.model || '');
-  const [effort, setEffort] = useState<NonNullable<ThreadAgentRuntimeSettings['reasoning_effort']> | ''>(settings.reasoning_effort || '');
+  const [effort, setEffort] = useState(settings.reasoning_effort || '');
 
   useEffect(() => {
     let active = true;
@@ -82,11 +76,10 @@ export function ThreadAgentRuntime({ channel, name, label, type, agentModel, set
       <label className="min-w-0 space-y-1 text-xs">
         <span>{t('agents.fieldEffort')}</span>
         <select className={selectClass} aria-label={`${label} ${t('agents.fieldEffort')}`} value={effort} disabled={saving}
-          onChange={event => setEffort(event.target.value as typeof effort)}>
+          onChange={event => setEffort(event.target.value)}>
           <option value="">{t('threadSettings.runtimeDefault')}</option>
-          {EFFORTS.filter(([value]) => levels.includes(value) || value === effort).map(([value, key]) => (
-            <option key={value} value={value} disabled={!levels.includes(value)}>{t(key)}</option>
-          ))}
+          {effort && !levels.includes(effort) && <option value={effort} disabled>{effortLabel(t, effort)}</option>}
+          {levels.map(level => <option key={level} value={level}>{effortLabel(t, level)}</option>)}
         </select>
       </label>
       <Button size="sm" disabled={saving || !changed || (!!effort && !levels.includes(effort))}

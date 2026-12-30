@@ -219,6 +219,7 @@ export interface WorkspaceAgent {
   model: string | null;
   /** User-picked effort level; null = the agent's own default. Undefined: a server too old to store one. */
   reasoningEffort?: string | null;
+  usageLimits?: AgentUsageLimits | null;
   status: string;
   lastHeartbeatAt: string | null;
   joinedAt: string | null;
@@ -1117,7 +1118,14 @@ export interface EventPollResponse {
   newest_id: string | null;
 }
 
+/** Plan usage of the account an agent's CLI is signed in to; times are Unix seconds. */
+export interface AgentUsageLimits {
+  checked_at: number;
+  windows: { minutes: number; used_percent: number; resets_at: number | null }[];
+}
+
 export interface NetworkAgent {
+  usage_limits?: AgentUsageLimits | null;
   address: string;
   display_name?: string | null;
   role: string;
@@ -1263,6 +1271,7 @@ export function networkAgentToWorkspaceAgent(agent: NetworkAgent): WorkspaceAgen
     enabledSkills: agent.enabled_skills || null,
     model: agent.model || null,
     reasoningEffort: agent.reasoning_effort,
+    usageLimits: agent.usage_limits,
     status: agent.status,
     lastHeartbeatAt: agent.last_heartbeat_at || null,
     joinedAt: agent.joined_at || null,
@@ -1418,7 +1427,7 @@ export function collabChannelFields(ch: NetworkChannel): Pick<WorkspaceSession, 
 
 export interface ThreadAgentRuntimeSettings {
   model: string | null;
-  reasoning_effort: 'low' | 'medium' | 'high' | null;
+  reasoning_effort: string | null;
 }
 
 /** GET /v1/channels/{channel}/participants */
