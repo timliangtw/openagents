@@ -2865,6 +2865,12 @@ export const messages = {
 
 
   agents: {
+    browserSource: 'Browser',
+    browserWorkspace: 'OpenAgents shared browser',
+    browserClaudeChrome: 'Claude in Chrome',
+    browserPlaywrightChrome: 'Local Chrome via Playwright',
+    browserNextTurn: 'Applies on the next turn. Local Chrome requires a paired browser on the agent’s device.',
+    browserSaveFailed: 'Could not save the browser setting.',
     panelTitle: 'Agent settings',
     yumiLabel: 'Yumi · Help Assistant',
     online: 'Online',

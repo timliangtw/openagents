@@ -786,6 +786,13 @@ class WorkspaceClient {
     return response.data || response;
   }
 
+  async getAgentBrowserSettings(workspaceId, agentName, token) {
+    const query = new URLSearchParams({ network: workspaceId });
+    const route = `/v1/agents/${encodeURIComponent(agentName)}/browser-settings?${query}`;
+    const response = await this._get(route, this._wsHeaders(token));
+    return response.data || response;
+  }
+
   /**
    * Update session/channel info via PATCH /v1/workspaces/{id}/channels/{name}.
    */

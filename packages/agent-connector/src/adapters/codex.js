@@ -27,6 +27,7 @@ const https = require('https');
 
 const { whereBinary, whereEvery, resolveManagedNpmBinary } = require('../paths');
 const BaseAdapter = require('./base');
+const { browserMode, codexBrowserArgs } = require('./agent-browser');
 const { CODEX_USAGE, askCli } = require('../usage-limits');
 const { createCliEventQueue } = require('./cli-event-queue');
 const { diskFullNotice } = require('./run-failure');
@@ -969,12 +970,24 @@ class CodexAdapter extends BaseAdapter {
     // A guest's turn: read-only flags, a prompt without the workspace token,
     // and never the owner's Codex thread (neither resumed nor saved).
     const guest = this._effectiveMode(msgChannel) === 'guest';
+    const useChrome = !guest && await browserMode(this, msgChannel) === 'chrome';
+    let chromeArgs = [];
+    if (useChrome) {
+      try {
+        chromeArgs = codexBrowserArgs(env);
+      } catch (error) {
+        await this.sendError(msgChannel, error.message);
+        return;
+      }
+    }
     // The owner's prompt: the workspace reference, then this thread and the
     // request. A resumed thread that already holds the reference gets only
     // the last two, and only the thread messages it has not seen: sent again
     // on every turn, both were about 8,000 input tokens the model service
     // had not cached (latency benchmark, 2026-12-17).
-    const reference = guest ? '' : this._buildWorkspaceReference(msgChannel);
+    const reference = guest ? '' : this._buildWorkspaceReference(msgChannel) + (useChrome
+      ? '\nUse the openagents_local_browser MCP tools when asked to operate a website. Ask the user to connect Chrome if it is unavailable.'
+      : '');
     const referenceHash = guest ? '' : require('crypto').createHash('sha1').update(reference).digest('hex');
     const promptFor = (threadId) => {
       if (guest) return { prompt: `${this._buildGuestContext(msgChannel)}\n\n---\n\nUser message:\n${content}` };
@@ -1015,7 +1028,7 @@ class CodexAdapter extends BaseAdapter {
       const cmd = [this._codexBin, 'exec'];
 
       if (guest) cmd.push(...GUEST_EXEC_ARGS);
-      else cmd.push('--json', '--dangerously-bypass-approvals-and-sandbox', '--skip-git-repo-check');
+      else cmd.push('--json', '--dangerously-bypass-approvals-and-sandbox', '--skip-git-repo-check', ...chromeArgs);
 
       // Model override
       if (effectiveModel) {

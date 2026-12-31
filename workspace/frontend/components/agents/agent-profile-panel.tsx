@@ -25,6 +25,7 @@ import { CloudConfigCard, ConnectionDetailsCard, DangerZoneCard, type InfoItem }
 import { useAgentModelOptions } from './use-agent-model-options';
 import { useMyAcentaAgent } from './use-my-acenta-agent';
 import { WorkdirCard } from './agent-profile-workdir-card';
+import { AgentBrowserCard } from './agent-profile-browser-card';
 import { AccessCard } from './agent-profile-access-card';
 import { externalAppLabel, externalAppOf } from '@/lib/external-agents';
 import { ImportSessionsCard } from './agent-profile-import-card';
@@ -181,6 +182,9 @@ export function AgentProfilePanel({ docked = false }: { docked?: boolean } = {})
         : <ModelCard m={models} />}
       {/* A provider-hosted agent runs in the provider's sandbox: no folder of yours. */}
       {!isCloud && !acenta && hosted === false && <WorkdirCard agent={agent} canManage={canManage} settings={canEditDevice ? nodeSettings : null} />}
+      {(agent.agentType === 'claude' || agent.agentType === 'codex') && (
+        <AgentBrowserCard key={agent.agentName} agentName={agent.agentName} agentType={agent.agentType} />
+      )}
       {canEditDevice && <AccessCard agentName={agent.agentName} settings={nodeSettings} />}
       {canEditDevice && <ImportSessionsCard agentName={agent.agentName} settings={nodeSettings} />}
 

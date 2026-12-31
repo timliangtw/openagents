@@ -2769,6 +2769,17 @@ class WorkspaceApi {
     return this.request<ChannelParticipants>(`/v1/channels/${encodeURIComponent(channel)}/participants?${params}`);
   }
 
+  async getAgentBrowserSettings(agent: string, signal?: AbortSignal): Promise<{ mode: 'workspace' | 'chrome'; can_edit: boolean }> {
+    const params = new URLSearchParams({ network: this.requireWorkspace() });
+    return this.request(`/v1/agents/${encodeURIComponent(agent)}/browser-settings?${params}`, { signal });
+  }
+
+  async setAgentBrowserMode(agent: string, mode: 'workspace' | 'chrome'): Promise<void> {
+    await this.request(`/v1/agents/${encodeURIComponent(agent)}/browser-settings`, {
+      method: 'PUT', body: JSON.stringify({ network: this.requireWorkspace(), mode }),
+    });
+  }
+
   async updateThreadAgentRuntime(
     channel: string,
     agent: string,

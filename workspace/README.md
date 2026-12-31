@@ -55,6 +55,7 @@ Events flow through a mod pipeline: `mod/auth` → `mod/workspace` → `mod/pers
 | `IDENTITY_MODE` | `standalone` | Agent identity: `standalone` or `shared` |
 | `CHANNEL_WORKING_DIRECTORY_ENABLED` | `false` | Let operators using a workspace token set a channel working directory. Set `OPENAGENTS_CHANNEL_RUNTIME_SETTINGS=1` on the Codex and Claude Code connectors that should use it. |
 | `CHANNEL_WORKING_DIRECTORY_BROWSE_ROOT` | unset | Absolute project directory to browse from Channel settings. Mount it at the same path on the backend and agent hosts if they run in separate containers. |
+| `OPENAGENTS_LOCAL_BROWSER_ENABLED` | unset | Set to `1` on the backend and on opted-in connectors to let Workspace Token operators configure local Chrome for Claude or Codex. |
 | `OPENAGENTS_USAGE_LIMITS` | unset | Set to `1` on the agent connector, not the backend: Codex and Claude Code agents then report how much of their account's plan is left and when it resets, shown above the message box. |
 | `THREAD_COLLABORATION_ENABLED` | `false` | Enable per-thread agent instructions and forward completed turns to the selected reviewer in proactive threads. |
 | `THREAD_COLLABORATION_WORKSPACE_TOKEN_ENABLED` | `false` | Allow holders of the workspace token to edit these settings in group threads when thread collaboration is enabled. |
@@ -93,6 +94,18 @@ build the frontend with `NEXT_PUBLIC_API_URL=/` and forward `/v1/*` to the backe
 In Caddy, a site address such as `http://:3000` accepts any host that reaches the
 listener. Use `bind` to select the interface that should accept connections.
 Copy the database and file storage separately when moving an existing workspace.
+
+### Use an agent device’s Chrome
+
+After enabling `OPENAGENTS_LOCAL_BROWSER_ENABLED`, open a Claude or Codex agent
+profile and select its browser. Claude uses the Claude in Chrome extension with
+`--chrome`. Codex uses the Playwright Extension and needs
+`OPENAGENTS_PLAYWRIGHT_MCP` set to an absolute path to the installed
+`@playwright/mcp` JavaScript CLI on the connector. Set `OPENAGENTS_CHROME_PROFILE`
+to the Chrome profile directory name if the extension is in another profile.
+Approve the connection in Chrome the first time it prompts you. The next agent
+turn uses the saved setting. Shared-link guests use their original restricted
+tools.
 
 Optional integrations are enabled by environment variables, e.g. set
 `BROWSERFABRIC_API_KEY` to use the BrowserFabric cloud browser (otherwise a

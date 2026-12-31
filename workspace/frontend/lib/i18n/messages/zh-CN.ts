@@ -2831,6 +2831,12 @@ export const messages: Messages = {
 
 
   agents: {
+    browserSource: '浏览器',
+    browserWorkspace: 'OpenAgents 共享浏览器',
+    browserClaudeChrome: 'Claude in Chrome',
+    browserPlaywrightChrome: '本机 Chrome（Playwright）',
+    browserNextTurn: '从下一次运行起生效。本机 Chrome 需要在智能体设备上完成配对。',
+    browserSaveFailed: '无法保存浏览器设置。',
     panelTitle: '智能体设置',
     yumiLabel: 'Yumi答疑小助手',
     online: '在线',

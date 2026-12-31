@@ -37,7 +37,7 @@ import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Dict, Iterable, List, Optional
+from typing import Dict, Iterable, List, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query
 from pydantic import BaseModel
@@ -122,6 +122,11 @@ class ThreadAgentRuntimeUpdate(BaseModel):
     network: str
     model: str | None
     reasoning_effort: str | None
+
+
+class AgentBrowserUpdate(BaseModel):
+    network: str
+    mode: Literal["workspace", "chrome"]
 
 
 # ---------------------------------------------------------------------------
@@ -457,6 +462,51 @@ def _runtime_settings(participant: ChannelMember | None) -> dict:
         "model": participant.runtime_model if participant else None,
         "reasoning_effort": participant.runtime_effort if participant else None,
     }
+
+
+@router.get("/agents/{agent}/browser-settings")
+def get_agent_browser_settings(
+    agent: str, network: str = Query(...), db: Session = Depends(get_db),
+    x_workspace_token: Optional[str] = Header(None), authorization: Optional[str] = Header(None),
+):
+    ctx, err = _load(db, network, x_workspace_token, authorization)
+    if err:
+        return err
+    member = _get_agent(db, ctx, agent)
+    if not config.AGENT_LOCAL_BROWSER_ENABLED or not member or member.agent_type not in ("claude", "codex"):
+        return json_response(ResponseCode.NOT_FOUND, "Browser settings unavailable")
+    operator = _has_workspace_token(ctx, x_workspace_token)
+    if not operator and ctx.viewer.agent_name != agent:
+        return json_response(ResponseCode.FORBIDDEN, "You cannot access this agent’s browser settings")
+    modes = (ctx.workspace.settings or {}).get("agent_browser_modes", {})
+    return success_response({"mode": modes.get(agent, "workspace"), "can_edit": operator})
+
+
+@router.put("/agents/{agent}/browser-settings")
+def update_agent_browser_settings(
+    agent: str, body: AgentBrowserUpdate, db: Session = Depends(get_db),
+    x_workspace_token: Optional[str] = Header(None), authorization: Optional[str] = Header(None),
+):
+    ctx, err = _load(db, body.network, x_workspace_token, authorization)
+    if err:
+        return err
+    member = _get_agent(db, ctx, agent)
+    if not config.AGENT_LOCAL_BROWSER_ENABLED or not member or member.agent_type not in ("claude", "codex"):
+        return json_response(ResponseCode.NOT_FOUND, "Browser settings unavailable")
+    if not _has_workspace_token(ctx, x_workspace_token):
+        return json_response(ResponseCode.FORBIDDEN, "Changing the browser requires the workspace token")
+    workspace = db.execute(select(Workspace).where(Workspace.id == ctx.workspace.id)
+                           .with_for_update().execution_options(populate_existing=True)).scalar_one()
+    settings = dict(workspace.settings or {})
+    modes = dict(settings.get("agent_browser_modes", {}))
+    if body.mode == "chrome":
+        modes[agent] = body.mode
+    else:
+        modes.pop(agent, None)
+    settings["agent_browser_modes"] = modes
+    workspace.settings = settings
+    db.commit()
+    return success_response({"mode": body.mode, "can_edit": True})
 
 
 @router.get("/channels/{channel}/agents/{agent}/runtime-settings")

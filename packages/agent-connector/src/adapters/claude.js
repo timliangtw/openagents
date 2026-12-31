@@ -22,6 +22,7 @@ const { execSync } = require('child_process');
 const { spawn } = require('../wsl');
 
 const BaseAdapter = require('./base');
+const { browserMode } = require('./agent-browser');
 const { CLAUDE_USAGE, askCli } = require('../usage-limits');
 const { formatAttachmentsForPrompt, SESSION_DEFAULT_RE, generateSessionTitle, stripCliNoise, CREDIT_EXHAUSTED, REGION_BLOCKED } = require('./utils');
 const { buildClaudeSystemPrompt, buildClaudeSkillMd, buildPinnedSections, workspaceSkillName, buildChannelHeader } = require('./workspace-prompt');
@@ -603,6 +604,7 @@ class ClaudeAdapter extends BaseAdapter {
     // A guest's turn reads and proposes like plan mode, under the guest tool
     // policy below (no shell, no writes), whatever mode the owner set.
     const runMode = this._effectiveMode(channelName);
+    const useChrome = runtime.browserMode === 'chrome' && runMode !== 'guest';
     const model = runtime.model || this.workspaceModel;
     const effort = runtime.effort || this.workspaceEffort;
     const systemPrompt = '\n' + buildClaudeSystemPrompt({
@@ -611,7 +613,7 @@ class ClaudeAdapter extends BaseAdapter {
       channelName,
       mode: runMode === 'guest' ? 'plan' : runMode,
       model: model || this.modelLabel(),
-      browserEnabled,
+      browserEnabled: browserEnabled && !useChrome,
       toolMode: this.toolMode,
       glossary,
       // The channel goes in front of each request (_sendToPersistentProc)
@@ -624,7 +626,10 @@ class ClaudeAdapter extends BaseAdapter {
 
     const cmd = [claudeBin, '-p', prompt, '--output-format', 'stream-json', '--verbose'];
 
-    cmd.push('--append-system-prompt', systemPrompt);
+    if (runtime.browserMode) cmd.push(useChrome ? '--chrome' : '--no-chrome');
+    cmd.push('--append-system-prompt', systemPrompt + (useChrome
+      ? '\nUse the Claude in Chrome tools when asked to operate a website. Ask the user to connect Chrome if it is unavailable.'
+      : ''));
     // Workspace-picked model (agent profile panel). Absent = CLI's own default.
     if (model) {
       cmd.push('--model', model);
@@ -635,7 +640,7 @@ class ClaudeAdapter extends BaseAdapter {
     const disallowedTools = ['AskUserQuestion', 'CronCreate', 'CronDelete', 'CronList', 'ScheduleWakeup'];
     if (runMode === 'guest') {
       disallowedTools.push(...GUEST_DISALLOWED_TOOLS);
-    } else if (browserEnabled) {
+    } else if (browserEnabled && !useChrome) {
       // Hard-ban the native WebFetch: it can't render JS and bypasses the
       // workspace fetch chain. Prompt-level bans proved insufficient.
       // WebSearch stays allowed (pure search, no page fetching).
@@ -1737,6 +1742,7 @@ class ClaudeAdapter extends BaseAdapter {
     const runtime = {
       model: override.model || this.workspaceModel || null,
       effort: override.effort || this.workspaceEffort || null,
+      browserMode: await browserMode(this, msgChannel),
     };
     const running = this._persistentProcs[msgChannel];
     const processDirectoryChanged = process.env.OPENAGENTS_CHANNEL_RUNTIME_SETTINGS === '1'
@@ -1783,11 +1789,14 @@ class ClaudeAdapter extends BaseAdapter {
       const pinnedStale = pinnedHash !== null && existingPP.pinnedHash !== pinnedHash;
       const modelStale = (existingPP.spawnModel || null) !== runtime.model;
       const effortStale = (existingPP.spawnEffort || null) !== runtime.effort;
-      if (modeStale || modelStale || effortStale) {
+      const browserStale = (existingPP.spawnBrowserMode || null) !== runtime.browserMode;
+      if (modeStale || modelStale || effortStale || browserStale) {
         // Kill it and fall through to a fresh spawn: --resume keeps the
         // conversation (it lives in the CLI transcript), while the new spawn
         // carries the current mode / model flags (and the current pins).
-        this._log(modeStale
+        this._log(browserStale
+          ? `Browser changed for ${msgChannel} — respawning with resume`
+          : modeStale
           ? `Mode changed to ${this._effectiveMode(msgChannel)} for ${msgChannel} — respawning with resume`
           : modelStale
             ? `Model changed to ${runtime.model || '(default)'} for ${msgChannel} — respawning with resume`
@@ -1915,6 +1924,7 @@ class ClaudeAdapter extends BaseAdapter {
         pp.spawnMode = this._effectiveMode(msgChannel);
         pp.spawnModel = runtime.model;
         pp.spawnEffort = runtime.effort;
+        pp.spawnBrowserMode = runtime.browserMode;
         pp.workingDirectory = this.workingDir;
         const resumed = attempt === 0 && (!!this._channelSessions[msgChannel] || !!forkSourceId);
         this._log(`Spawned persistent process for ${msgChannel} (attempt ${attempt + 1})`);
