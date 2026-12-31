@@ -71,10 +71,28 @@ Events flow through a mod pipeline: `mod/auth` → `mod/workspace` → `mod/pers
 Self-hosted releases are cut from `develop` onto the `release` branch and tagged
 `workspace-vX.Y.Z` (see [Releases](https://github.com/openagents-org/openagents/releases)).
 Each release publishes the backend image
-`ghcr.io/openagents-org/openagents-workspace-backend:<version>`. The frontend
-bakes its API URL in at build time, so build it from source with
-`docker compose -f docker-compose.prod.yml up -d --build` and
-`API_URL=https://<your-backend>`.
+`ghcr.io/openagents-org/openagents-workspace-backend:<version>`. The production
+Compose setup builds the frontend and serves it alongside the API through a
+single reverse proxy. Open the server's LAN IP address or DNS name in your
+browser. The frontend sends API calls to that same address, so changing the IP
+or adding a DNS name requires no frontend rebuild.
+
+In `workspace/.env`, set `DB_PASSWORD` to a private, URL-safe PostgreSQL password. Set
+`WORKSPACE_HTTP_PORT=3000` to use port 3000 or leave it unset to use port 80.
+`WORKSPACE_HTTP_BIND` selects the interface address to listen on and defaults to
+`0.0.0.0`. Run these commands from `workspace/` for a new deployment.
+
+```bash
+docker compose -f docker-compose.prod.yml run --rm --build --entrypoint alembic backend upgrade head
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+For a separate API gateway, set `API_URL` to its full URL before building the
+frontend. For an existing deployment behind Caddy or another reverse proxy,
+build the frontend with `NEXT_PUBLIC_API_URL=/` and forward `/v1/*` to the backend.
+In Caddy, a site address such as `http://:3000` accepts any host that reaches the
+listener. Use `bind` to select the interface that should accept connections.
+Copy the database and file storage separately when moving an existing workspace.
 
 Optional integrations are enabled by environment variables, e.g. set
 `BROWSERFABRIC_API_KEY` to use the BrowserFabric cloud browser (otherwise a

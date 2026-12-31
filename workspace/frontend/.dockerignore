@@ -4,3 +4,5 @@ node_modules
 .env*
 *.log
 *.tsbuildinfo
+# Frontend tests use registry fixtures outside the Docker build context.
+**/*.test.*
